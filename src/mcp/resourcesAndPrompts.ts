@@ -24,16 +24,16 @@ export interface CapabilityDomainSummary {
 export const HAIWELL_CAPABILITY_MATRIX: CapabilityDomainSummary[] = [
   {
     id: 'project',
-    title: 'Project Lifecycle, Snapshots, Safe Delete & Audit',
-    haiwellModules: ['New Project Wizard (PC/C7/C10/B7/B10/A8/CBOX/IPC)', 'Project Tree', 'Atomic Snapshots & Rollback', 'Referential-Integrity Delete', 'Pre-Deploy Audit', 'Full Bundle Export'],
-    tools: ['haiwell_project_create', 'haiwell_project_inspect', 'haiwell_project_import_hwrun', 'haiwell_project_snapshot_rollback', 'haiwell_entity_delete', 'haiwell_project_audit_safety', 'haiwell_project_export', 'haiwell_project_export_hwexport'],
+    title: 'Project Lifecycle, Brownfield .hwdev Sync, Diff, Audit & Release Packaging',
+    haiwellModules: ['New Project Wizard (PC/C7/C10/B7/B10/A8/CBOX/IPC)', 'Encrypted .hwdev Importer (32-bit .NET)', 'Semantic Pre-Deploy .hwdev Diff', 'Atomic Snapshots & Rollback', 'Referential-Integrity Delete', 'Pre-Deploy Audit', 'Versioned Release & Rollback Packager'],
+    tools: ['haiwell_project_create', 'haiwell_project_inspect', 'haiwell_project_import_hwrun', 'haiwell_project_import_hwdev', 'haiwell_hwdev_diff_plan', 'haiwell_project_snapshot_rollback', 'haiwell_entity_delete', 'haiwell_project_audit_safety', 'haiwell_project_export', 'haiwell_project_export_hwexport', 'haiwell_release_package_build'],
     standards: ['ISA-95', 'IEC 62443'],
   },
   {
     id: 'devices',
-    title: 'Multi-Vendor PLC Drivers, Address Map & Cloud Tunnel',
-    haiwellModules: ['Haiwell PLC TCP/RTU', 'Modbus TCP/RTU', 'Siemens S7-1200/1500', 'Mitsubishi MC 3E', 'Omron FINS', 'Allen-Bradley EIP', 'BACnet/IP', 'Cloud Transparent Tunnel (CBOX)'],
-    tools: ['haiwell_device_add', 'haiwell_device_validate_address', 'haiwell_cloud_transparent_tunnel'],
+    title: 'Multi-Vendor PLC Drivers, Live Modbus TCP Commissioning & Cloud Tunnel',
+    haiwellModules: ['Haiwell PLC TCP/RTU', 'Modbus TCP/RTU', 'Pure-Node Live Read-Only Modbus TCP Probe & 4-Mode Endianness Matrix', 'Automated Point-to-Point I/O Loop-Check', 'Human-Approved Live PLC Writes', 'Siemens S7-1200/1500', 'Mitsubishi MC 3E', 'Omron FINS', 'Allen-Bradley EIP', 'BACnet/IP', 'Cloud Transparent Tunnel (CBOX)'],
+    tools: ['haiwell_device_add', 'haiwell_device_validate_address', 'haiwell_cloud_transparent_tunnel', 'haiwell_plc_live_probe', 'haiwell_plc_loop_check', 'haiwell_plc_live_write_gated'],
     standards: ['Modbus RTU/TCP', 'Haiwell', 'S7', 'MC3E', 'FINS', 'BACnet'],
   },
   {
@@ -86,6 +86,7 @@ export const HAIWELL_CAPABILITY_MATRIX: CapabilityDomainSummary[] = [
       'haiwell_desktop_launch',
       'haiwell_desktop_new_project',
       'haiwell_desktop_deploy_hwexport',
+      'haiwell_desktop_compile_hwrun',
     ],
     standards: ['ANSI/ISA-101.01', 'ISA-TR88.00.02 (PackML)', 'EEMUA 201', 'ISA-5.1 P&ID', 'WCAG 2.1 Contrast'],
   },
@@ -173,20 +174,21 @@ export const HAIWELL_CAPABILITY_MATRIX: CapabilityDomainSummary[] = [
   },
   {
     id: 'security',
-    title: 'User Security, Operation Record, RFID & Haiwell A/B Key Policy',
+    title: 'User Security, Operation Record, RFID, A/B Key & Cryptographic Human-Approval Gate',
     haiwellModules: [
       'User Security RBAC (Official Haiwell Permission Levels 1-20, Operation Password, Local/Remote Login Locks, 128/256-bit SSL, A/B Key)',
       'Operation Record (Audit Trail Policy, Filtered Query & CSV Export)',
       'RFID Card Reader & Operator Badge Auto-Login (-R / -RW HMI models, firmware >= 3.37)',
+      'Out-of-Band Cryptographic Human-Approval Gate (HMAC-SHA256 Single-Use Tokens for Live PLC Writes & Hardware HMI Deploys)',
     ],
-    tools: ['haiwell_security_policy', 'haiwell_operation_record_configure', 'haiwell_rfid_configure'],
+    tools: ['haiwell_security_policy', 'haiwell_operation_record_configure', 'haiwell_rfid_configure', 'haiwell_approval_gate_manage'],
     standards: ['IEC 62443-3-3'],
   },
   {
     id: 'simulation',
-    title: 'Headless PLC/SCADA Scan-Cycle Verification Simulator',
-    haiwellModules: ['Raw ADC Scaling Injection', 'E-Stop Fail-Safe De-Energization', 'Event Trigger & ISA-18.2 Alarm Step Trace'],
-    tools: ['haiwell_simulation_step'],
+    title: 'Headless PLC/SCADA Scan-Cycle Simulator & Multi-Step FAT Commissioning Suite',
+    haiwellModules: ['Raw ADC Scaling Injection', 'E-Stop Fail-Safe De-Energization', 'Event Trigger & ISA-18.2 Alarm Step Trace', 'Declarative Multi-Step Timed FAT Suite & SHA-256 Commissioning Certificate'],
+    tools: ['haiwell_simulation_step', 'haiwell_fat_suite_run'],
     standards: ['SIL Pre-Commissioning FAT'],
   },
 ];
@@ -524,7 +526,8 @@ transports: [streamable-http, stdio]
 3. **Dry-run control writes & recipes**: invoke \`haiwell_tag_read_write\` or \`haiwell_tag_batch_io\` with \`dryRun: true\` before committing live writes; use \`action: "DOWNLOAD_RECIPE"\` in \`haiwell_recipe_transfer\` with \`dryRun: true\` first.
 4. **Gate PLC logic & Haiwell JS on validation**: resolve all \`ERROR\` diagnostics from \`haiwell_iec61131_validate\` before \`haiwell_iec61131_pou_save\`, and author Strict-ES5 Haiwell JS using native \`Variable.GetByFullName\` / \`Variable.SetByFullName\` validated by \`haiwell_script_validate\`.
 5. **Design & verify HMI readability + human factors spatially**: consult MCP resource \`haiwell://knowledge/hmi-engineering-playbook\` to select the right factory archetype (\`PROCESS_CONTINUOUS\`, \`DISCRETE_MANUFACTURING\`, or \`HYBRID_BATCH_CPG\`) and lighting-matched theme (\`ISA_101_LIGHT\`, \`CONTROL_ROOM_DARK\`, \`HIGH_CONTRAST_TOUCH\`). Build screens via \`haiwell_hmi_template_instantiate\`, \`haiwell_hmi_pid_compile\`, or \`haiwell_hmi_screen_generate\`, then run \`haiwell_hmi_design_audit\` (\`autoFix: true\`, with \`industryDomain\`) to fix WCAG contrast/overflow/header overlaps and enforce evidence-backed human factors (redundant coding for ~8% male red-green CVD, alarm color restraint, Endsley SA L2/L3 process context on analog loops without forcing trends onto discrete counters, >= 12px destructive button separation). Verify 0 collisions/port gaps via \`haiwell_hmi_spatial_verify\`, inspect clean previews via \`haiwell_hmi_screen_render_svg\`, and deploy via \`haiwell_desktop_deploy_hwexport\` or \`haiwell_project_export_hwexport\`.
-6. **Run FAT simulation + safety audit**: run \`haiwell_simulation_step\` (E-Stop trip test & alarm delay verification) and \`haiwell_project_audit_safety\` (\`deploymentReady: true\`) before \`haiwell_project_export\` or \`haiwell_project_export_hwexport\`.
+6. **Run FAT suite, bench loop-check & safety audit**: run \`haiwell_fat_suite_run\` (declarative multi-step E-Stop & ISA-18.2 alarm certificate), \`haiwell_plc_loop_check\` (read-only live Modbus TCP + 4-mode endianness check against allowlisted bench PLC), \`haiwell_hwdev_diff_plan\` (semantic diff vs. target \`.hwdev\`), and \`haiwell_project_audit_safety\` (\`deploymentReady: true\`) before \`haiwell_desktop_compile_hwrun\` or \`haiwell_release_package_build\`.
+7. **Respect the OT human-approval boundary**: physical PLC writes (\`haiwell_plc_live_write_gated\`) and hardware HMI runtime deployments (\`haiwell_release_package_build\` with \`proposeHardwareDeploy: true\`) require an out-of-band human-signed single-use token from \`POST /api/approvals/:challengeId/approve\` bound to the exact target and payload SHA-256.
 
 ## Complete Tool Index (${HAIWELL_TOOLS.length} Tools across 15 Domains)
 ${HAIWELL_CAPABILITY_MATRIX.map(

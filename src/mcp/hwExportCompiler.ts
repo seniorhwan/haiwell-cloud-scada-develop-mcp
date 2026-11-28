@@ -20,6 +20,19 @@ import {
 } from './hwPngIcons';
 import type { HaiwellProject, HmiScreen, HmiVisualRole, HmiWidget, TagDefinition } from './types';
 
+export interface HwExportEventInput {
+  name: string;
+  sourceTag: string;
+  condition: string;
+  threshold?: number;
+  actionType: string;
+  targetId: string;
+  actionValue?: number | boolean | string;
+  executionMode?: 'RUN_ONCE' | 'CYCLIC';
+  intervalMs?: number;
+  enabled?: boolean;
+}
+
 export interface HwExportCompileOptions {
   screenIds?: string[];
   startWindowId?: number;
@@ -27,6 +40,8 @@ export interface HwExportCompileOptions {
   variableFullNameOverrides?: Record<string, string>;
   exportVariableGroups?: { groupName: string; tags: TagDefinition[] }[];
   exportTasks?: { name: string; script: string; memo?: string }[];
+  exportEvents?: HwExportEventInput[];
+  includeProjectEvents?: boolean;
 }
 
 export interface HwExportCompileResult {
@@ -35,6 +50,7 @@ export interface HwExportCompileResult {
   screensExported: number;
   widgetsExported: number;
   variablesBound: number;
+  eventsExported?: number;
   warnings: string[];
 }
 
@@ -1745,6 +1761,71 @@ ${vg.tags
     <ListVariableGroup />
   </VariableGroups>`;
 
+  const resolvedEvents: HwExportEventInput[] =
+    options.exportEvents && options.exportEvents.length > 0
+      ? options.exportEvents
+      : options.includeProjectEvents
+        ? (project.eventTriggers ?? []).map((ev) => ({
+            name: ev.name,
+            sourceTag: ev.sourceTag,
+            condition: ev.condition,
+            threshold: ev.threshold,
+            actionType: ev.actionType,
+            targetId: ev.targetId,
+            actionValue: ev.actionValue,
+            executionMode: ev.executionMode,
+            intervalMs: ev.intervalMs,
+            enabled: ev.enabled,
+          }))
+        : [];
+
+  const eventsXml =
+    resolvedEvents.length > 0
+      ? `  <Events>
+    <ListEventModel>
+${resolvedEvents
+  .map((ev, idx) => {
+    const condExpr =
+      ev.condition === 'RISING_EDGE'
+        ? `${ev.sourceTag} == 1`
+        : ev.condition === 'FALLING_EDGE'
+          ? `${ev.sourceTag} == 0`
+          : ev.condition === 'GT'
+            ? `${ev.sourceTag} > ${ev.threshold ?? 0}`
+            : ev.condition === 'LT'
+              ? `${ev.sourceTag} < ${ev.threshold ?? 0}`
+              : ev.condition === 'EQ'
+                ? `${ev.sourceTag} == ${ev.threshold ?? 0}`
+                : `${ev.sourceTag} != prev(${ev.sourceTag})`;
+    const eventConfig = JSON.stringify({
+      sourceTag: ev.sourceTag,
+      condition: ev.condition,
+      threshold: ev.threshold ?? null,
+      actionType: ev.actionType,
+      targetId: ev.targetId,
+      actionValue: ev.actionValue ?? null,
+      executionMode: ev.executionMode ?? 'RUN_ONCE',
+      intervalMs: ev.intervalMs ?? 1000,
+    });
+    return `      <HwExportEventModel>
+        <EventItem>
+          <ID>${idx + 1}</ID>
+          <HwSys>0</HwSys>
+          <Name>${xmlEsc(ev.name)}</Name>
+          <Condition>${xmlEsc(condExpr)}</Condition>
+          <Config>${xmlEsc(eventConfig)}</Config>
+          <Disable>${ev.enabled === false ? 1 : 0}</Disable>
+          <ClassifyId>0</ClassifyId>
+        </EventItem>
+      </HwExportEventModel>`;
+  })
+  .join('\n')}
+    </ListEventModel>
+  </Events>`
+      : `  <Events>
+    <ListEventModel />
+  </Events>`;
+
   const xml = `<?xml version="1.0" encoding="utf-8"?>
 <HwExportModel xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Windows>
@@ -1785,9 +1866,7 @@ ${dicSymWinIdXml}
     </DicSymbolWinIdAndWindowId>
   </Windows>
 ${tasksXml}
-  <Events>
-    <ListEventModel />
-  </Events>
+${eventsXml}
   <Boms>
     <ListBom />
   </Boms>
@@ -1816,6 +1895,7 @@ ${varGroupsXml}
     screensExported: targetScreens.length,
     widgetsExported: totalWidgets,
     variablesBound: varIdByFullName.size,
+    eventsExported: resolvedEvents.length,
     warnings,
   };
 }

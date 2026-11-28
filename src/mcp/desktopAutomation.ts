@@ -2005,3 +2005,668 @@ export async function deployHwExportToDesktop(options: DeployHwExportOptions) {
     watcherScript,
   };
 }
+
+// ============================================================================
+// Milestone 1: Headless 32-Bit .NET Encrypted .hwdev Reader & Schema Inspector
+// ============================================================================
+
+export interface HeadlessHwdevInspectOptions {
+  hwdevPath: string;
+  installDir?: string;
+  timeoutMs?: number;
+}
+
+/**
+ * Generates a 32-bit PowerShell + C# script using Haiwell's official installed assemblies
+ * (Scada.Common.dll, Scada.Project.dll, ProjectSQLite) to decrypt and introspect an
+ * existing .hwdev project headlessly (sqlite_master + PRAGMA table_info + devices,
+ * variableGroups, variables, windows, tasks, events, alarms).
+ * All arguments pass through Base64 JSON (zero shell string interpolation).
+ */
+export function buildHeadlessHwdevInspectScript(options: HeadlessHwdevInspectOptions): string {
+  const info = inspectHaiwellDesktopInstallation(options.installDir);
+  const payloadB64 = Buffer.from(
+    JSON.stringify({
+      installDir: info.installDir,
+      hwdevPath: options.hwdevPath,
+    }),
+    'utf8'
+  ).toString('base64');
+
+  return [
+    `$ErrorActionPreference = 'Stop'`,
+    `$cfgJson = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${payloadB64}'))`,
+    `$cfg = $cfgJson | ConvertFrom-Json`,
+    ``,
+    `Add-Type -TypeDefinition @'`,
+    `using System;`,
+    `using System.Collections;`,
+    `using System.Collections.Generic;`,
+    `using System.Data;`,
+    `using System.IO;`,
+    `using System.Reflection;`,
+    `using System.Text.RegularExpressions;`,
+    `using System.Windows.Forms;`,
+    ``,
+    `public sealed class HwColSchema { public string name { get; set; } public string type { get; set; } public bool pk { get; set; } }`,
+    `public sealed class HwTblSchema { public string tableName { get; set; } public List<HwColSchema> columns { get; set; } public int rowCount { get; set; } }`,
+    `public sealed class HwDevRow { public string id { get; set; } public string name { get; set; } public string protocol { get; set; } public string transport { get; set; } public string host { get; set; } public int port { get; set; } public int stationId { get; set; } }`,
+    `public sealed class HwVgRow { public int id { get; set; } public string name { get; set; } }`,
+    `public sealed class HwVarRow { public int id { get; set; } public string name { get; set; } public string fullName { get; set; } public string dataType { get; set; } public string scope { get; set; } public string deviceName { get; set; } public string address { get; set; } public string access { get; set; } public bool alwaysCollect { get; set; } public string description { get; set; } public string initValue { get; set; } }`,
+    `public sealed class HwWinRow { public int id { get; set; } public int windowId { get; set; } public string name { get; set; } public int docBytes { get; set; } public int widgetCount { get; set; } }`,
+    `public sealed class HwTaskRow { public int id { get; set; } public string name { get; set; } public string script { get; set; } public string memo { get; set; } }`,
+    `public sealed class HwEventRow { public int id { get; set; } public string name { get; set; } public string sourceTag { get; set; } public string condition { get; set; } public string actionSummary { get; set; } }`,
+    `public sealed class HwAlarmRow { public string id { get; set; } public string name { get; set; } public string tagName { get; set; } public string condition { get; set; } public double threshold { get; set; } public int priority { get; set; } public string message { get; set; } }`,
+    ``,
+    `public sealed class HwInspectResult {`,
+    `    public bool ok { get; set; }`,
+    `    public string hwdevPath { get; set; }`,
+    `    public string projectName { get; set; }`,
+    `    public int startupWindowId { get; set; }`,
+    `    public List<HwTblSchema> schema { get; set; }`,
+    `    public List<HwDevRow> devices { get; set; }`,
+    `    public List<HwVgRow> variableGroups { get; set; }`,
+    `    public List<HwVarRow> variables { get; set; }`,
+    `    public List<HwWinRow> windows { get; set; }`,
+    `    public List<HwTaskRow> tasks { get; set; }`,
+    `    public List<HwEventRow> events { get; set; }`,
+    `    public List<HwAlarmRow> alarms { get; set; }`,
+    `    public List<string> warnings { get; set; }`,
+    `    public string error { get; set; }`,
+    `}`,
+    ``,
+    `public static class HwHeadlessInspector {`,
+    `    private static string SafeCol(DataRow row, params string[] names) {`,
+    `        foreach (var n in names) {`,
+    `            if (row.Table.Columns.Contains(n) && row[n] != DBNull.Value && row[n] != null) return Convert.ToString(row[n]);`,
+    `        }`,
+    `        return "";`,
+    `    }`,
+    `    private static int SafeInt(DataRow row, int fallback, params string[] names) {`,
+    `        string s = SafeCol(row, names);`,
+    `        int v;`,
+    `        return int.TryParse(s, out v) ? v : fallback;`,
+    `    }`,
+    `    private static string MapType(string raw) {`,
+    `        string u = (raw ?? "").Trim().ToUpperInvariant();`,
+    `        if (u.Contains("BOOL") || u == "BIT") return "BOOL";`,
+    `        if (u.Contains("FLOAT") || u.Contains("REAL")) return "FLOAT32";`,
+    `        if (u.Contains("UINT32") || u.Contains("DWORD")) return "UINT32";`,
+    `        if (u.Contains("INT32") || u.Contains("DINT")) return "INT32";`,
+    `        if (u.Contains("UINT16") || u.Contains("WORD") || u.Contains("USHORT")) return "UINT16";`,
+    `        if (u.Contains("STRING") || u.Contains("CHAR")) return "STRING";`,
+    `        return "INT16";`,
+    `    }`,
+    `    public static HwInspectResult Run(string installDir, string hwdevPath) {`,
+    `        var res = new HwInspectResult {`,
+    `            ok = false, hwdevPath = hwdevPath, projectName = "", startupWindowId = 0,`,
+    `            schema = new List<HwTblSchema>(), devices = new List<HwDevRow>(),`,
+    `            variableGroups = new List<HwVgRow>(), variables = new List<HwVarRow>(),`,
+    `            windows = new List<HwWinRow>(), tasks = new List<HwTaskRow>(),`,
+    `            events = new List<HwEventRow>(), alarms = new List<HwAlarmRow>(),`,
+    `            warnings = new List<string>(), error = null`,
+    `        };`,
+    `        if (!Directory.Exists(installDir)) { res.error = "HAIWELL_INSTALL_DIR_NOT_FOUND: " + installDir; return res; }`,
+    `        if (!File.Exists(hwdevPath)) { res.error = "HWDEV_NOT_FOUND: " + hwdevPath; return res; }`,
+    `        object loaded = null; Type prjType = null; Form hiddenForm = null;`,
+    `        try {`,
+    `            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);`,
+    `            AppDomain.CurrentDomain.AssemblyResolve += (s, e) => {`,
+    `                string name = e.Name.Split(',')[0].Trim();`,
+    `                if (!seen.Add(name)) return null;`,
+    `                foreach (var ext in new[] { ".dll", ".exe" }) {`,
+    `                    string p = Path.Combine(installDir, name + ext);`,
+    `                    if (File.Exists(p)) return Assembly.LoadFrom(p);`,
+    `                }`,
+    `                return null;`,
+    `            };`,
+    `            Environment.CurrentDirectory = installDir;`,
+    `            var asmCommon = Assembly.LoadFrom(Path.Combine(installDir, "Scada.Common.dll"));`,
+    `            var asmPrj = Assembly.LoadFrom(Path.Combine(installDir, "Scada.Project.dll"));`,
+    `            var hwCommon = asmCommon.GetType("Scada.Common.HwCommon");`,
+    `            hwCommon.GetMethod("Init", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);`,
+    `            prjType = asmPrj.GetType("Scada.Project.Project");`,
+    `            var prj = Activator.CreateInstance(prjType);`,
+    `            hiddenForm = new Form();`,
+    `            loaded = prjType.GetMethod("Load").Invoke(prj, new object[] { hwdevPath, false, hiddenForm, false, null });`,
+    `            if (loaded == null) throw new InvalidOperationException("HWDEV_LOAD_FAILED");`,
+    `            res.projectName = Convert.ToString(prjType.GetProperty("Name").GetValue(loaded, null) ?? "");`,
+    ``,
+    `            var sqlType = asmPrj.GetType("Scada.Project.Data.ProjectSQLite");`,
+    `            var queryTable = sqlType.GetMethod("QueryTable", new[] { typeof(string) });`,
+    `            Func<string, DataTable> Q = (sql) => (DataTable)queryTable.Invoke(null, new object[] { sql });`,
+    `            var tableNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);`,
+    ``,
+    `            foreach (DataRow tr in Q("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").Rows) {`,
+    `                string tn = Convert.ToString(tr["name"] ?? "");`,
+    `                if (!Regex.IsMatch(tn, "^[A-Za-z0-9_]+$")) continue;`,
+    `                tableNames.Add(tn);`,
+    `                var cols = new List<HwColSchema>();`,
+    `                foreach (DataRow cr in Q("PRAGMA table_info(\\"" + tn + "\\")").Rows) {`,
+    `                    cols.Add(new HwColSchema { name = Convert.ToString(cr["name"]), type = Convert.ToString(cr["type"]), pk = Convert.ToInt32(cr["pk"]) > 0 });`,
+    `                }`,
+    `                int cnt = 0;`,
+    `                try { cnt = Convert.ToInt32(Q("SELECT count(*) FROM \\"" + tn + "\\"").Rows[0][0]); } catch {}`,
+    `                res.schema.Add(new HwTblSchema { tableName = tn, columns = cols, rowCount = cnt });`,
+    `            }`,
+    ``,
+    `            if (tableNames.Contains("project")) {`,
+    `                var pr = Q("SELECT * FROM project").Rows;`,
+    `                if (pr.Count > 0) res.startupWindowId = SafeInt(pr[0], 0, "StartWindowId");`,
+    `            }`,
+    `            if (tableNames.Contains("device")) {`,
+    `                foreach (DataRow r in Q("SELECT * FROM device").Rows) {`,
+    `                    string dName = SafeCol(r, "Name", "DeviceName");`,
+    `                    if (string.IsNullOrEmpty(dName)) continue;`,
+    `                    res.devices.Add(new HwDevRow {`,
+    `                        id = "dev_" + SafeInt(r, res.devices.Count + 1, "ID"),`,
+    `                        name = dName,`,
+    `                        protocol = "MODBUS_TCP",`,
+    `                        transport = "TCP",`,
+    `                        host = SafeCol(r, "Ip", "IP", "Host", "Address"),`,
+    `                        port = SafeInt(r, 502, "Port"),`,
+    `                        stationId = SafeInt(r, 1, "StationId", "StationNo", "SlaveId")`,
+    `                    });`,
+    `                }`,
+    `            }`,
+    `            if (tableNames.Contains("variableGroup")) {`,
+    `                foreach (DataRow r in Q("SELECT * FROM variableGroup").Rows) {`,
+    `                    res.variableGroups.Add(new HwVgRow { id = SafeInt(r, 0, "ID"), name = SafeCol(r, "Name") });`,
+    `                }`,
+    `            }`,
+    `            if (tableNames.Contains("variable")) {`,
+    `                foreach (DataRow r in Q("SELECT * FROM variable").Rows) {`,
+    `                    string vName = SafeCol(r, "Name");`,
+    `                    if (string.IsNullOrEmpty(vName) || vName.StartsWith("$")) continue;`,
+    `                    string fullName = SafeCol(r, "FullName");`,
+    `                    if (string.IsNullOrEmpty(fullName)) fullName = vName;`,
+    `                    int devId = SafeInt(r, 0, "DevId");`,
+    `                    string rw = SafeCol(r, "AddressReadWrite").ToLowerInvariant();`,
+    `                    res.variables.Add(new HwVarRow {`,
+    `                        id = SafeInt(r, 0, "ID"),`,
+    `                        name = vName,`,
+    `                        fullName = fullName,`,
+    `                        dataType = MapType(SafeCol(r, "DataType")),`,
+    `                        scope = devId > 0 ? "PLC" : "INTERNAL",`,
+    `                        deviceName = fullName.Contains(".") ? fullName.Split('.')[0] : "",`,
+    `                        address = SafeCol(r, "Address", "RegAddress", "RegisterAddress"),`,
+    `                        access = rw == "r" ? "RO" : rw == "w" ? "WO" : "RW",`,
+    `                        alwaysCollect = SafeInt(r, 0, "CollectionAlwaysEnabled") == 1,`,
+    `                        description = SafeCol(r, "Memo", "Description"),`,
+    `                        initValue = SafeCol(r, "InitValue")`,
+    `                    });`,
+    `                }`,
+    `            }`,
+    `            if (tableNames.Contains("window")) {`,
+    `                var getWinDoc = prjType.GetMethod("GetWindowDocument");`,
+    `                foreach (DataRow r in Q("SELECT * FROM window WHERE HwSys = 0 ORDER BY WindowID").Rows) {`,
+    `                    int id = SafeInt(r, 0, "ID");`,
+    `                    string docXml = "";`,
+    `                    try { if (getWinDoc != null) docXml = Convert.ToString(getWinDoc.Invoke(loaded, new object[] { id, true }) ?? ""); } catch {}`,
+    `                    int widgetCount = Regex.Matches(docXml, "sym-type=\\"").Count;`,
+    `                    res.windows.Add(new HwWinRow { id = id, windowId = SafeInt(r, 0, "WindowID"), name = SafeCol(r, "Name"), docBytes = docXml.Length, widgetCount = widgetCount });`,
+    `                }`,
+    `            }`,
+    `            if (tableNames.Contains("task")) {`,
+    `                var docScripts = new Dictionary<int, string>();`,
+    `                if (tableNames.Contains("taskDocument")) {`,
+    `                    foreach (DataRow dr in Q("SELECT * FROM taskDocument").Rows) {`,
+    `                        docScripts[SafeInt(dr, 0, "ID")] = SafeCol(dr, "Script", "CompileScript");`,
+    `                    }`,
+    `                }`,
+    `                foreach (DataRow r in Q("SELECT * FROM task WHERE HwSys = 0").Rows) {`,
+    `                    int id = SafeInt(r, 0, "ID");`,
+    `                    int cid = SafeInt(r, id, "ContentId");`,
+    `                    string sc = docScripts.ContainsKey(cid) ? docScripts[cid] : "";`,
+    `                    res.tasks.Add(new HwTaskRow { id = id, name = SafeCol(r, "Name"), script = sc, memo = SafeCol(r, "Memo") });`,
+    `                }`,
+    `            }`,
+    `            if (tableNames.Contains("eventItem")) {`,
+    `                foreach (DataRow r in Q("SELECT * FROM eventItem").Rows) {`,
+    `                    res.events.Add(new HwEventRow {`,
+    `                        id = SafeInt(r, 0, "ID"),`,
+    `                        name = SafeCol(r, "Name", "EventName"),`,
+    `                        sourceTag = SafeCol(r, "VariableName", "SourceTag"),`,
+    `                        condition = SafeCol(r, "Condition", "Express"),`,
+    `                        actionSummary = SafeCol(r, "Config", "Memo")`,
+    `                    });`,
+    `                }`,
+    `            }`,
+    `            foreach (var alarmTbl in new[] { "alarm", "alarmItem", "alarmRule" }) {`,
+    `                if (!tableNames.Contains(alarmTbl)) continue;`,
+    `                foreach (DataRow r in Q("SELECT * FROM \\"" + alarmTbl + "\\"").Rows) {`,
+    `                    double th = 0; double.TryParse(SafeCol(r, "Threshold", "LimitValue", "HighLimit"), out th);`,
+    `                    res.alarms.Add(new HwAlarmRow {`,
+    `                        id = "alm_" + SafeInt(r, res.alarms.Count + 1, "ID"),`,
+    `                        name = SafeCol(r, "Name", "AlarmName"),`,
+    `                        tagName = SafeCol(r, "VariableName", "TagName", "FullName"),`,
+    `                        condition = "HI",`,
+    `                        threshold = th,`,
+    `                        priority = Math.Max(1, Math.Min(4, SafeInt(r, 2, "Priority", "Level"))),`,
+    `                        message = SafeCol(r, "Content", "Message", "Memo")`,
+    `                    });`,
+    `                }`,
+    `            }`,
+    `            res.ok = true;`,
+    `        } catch (Exception ex) {`,
+    `            Exception root = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;`,
+    `            res.ok = false;`,
+    `            res.error = root.GetType().Name + ": " + root.Message;`,
+    `        } finally {`,
+    `            if (loaded != null && prjType != null) {`,
+    `                try { prjType.GetMethod("RemoveFromOpeningProject").Invoke(loaded, new object[] { hwdevPath }); } catch {}`,
+    `            }`,
+    `            if (hiddenForm != null) { try { hiddenForm.Dispose(); } catch {} }`,
+    `        }`,
+    `        return res;`,
+    `    }`,
+    `}`,
+    `'@ -ReferencedAssemblies System.Windows.Forms, System.Data`,
+    ``,
+    `$res = [HwHeadlessInspector]::Run($cfg.installDir, $cfg.hwdevPath)`,
+    `Write-Output ("__HW_INSPECT_RESULT__:" + ($res | ConvertTo-Json -Depth 7 -Compress))`,
+    `if (-not $res.ok) { exit 1 }`,
+  ].join('\n');
+}
+
+export async function inspectHwdevHeadless(options: HeadlessHwdevInspectOptions): Promise<{
+  ok: boolean;
+  mode: 'HEADLESS_DOTNET_INSPECT' | 'UNAVAILABLE';
+  snapshot?: Record<string, unknown>;
+  script: string;
+  error?: string;
+}> {
+  const check = canRunHeadlessDotNetDeploy(options.installDir);
+  const script = buildHeadlessHwdevInspectScript({
+    hwdevPath: options.hwdevPath,
+    installDir: check.installDir,
+  });
+
+  if (!check.available) {
+    return {
+      ok: false,
+      mode: 'UNAVAILABLE',
+      script,
+      error: check.reason ?? 'HEADLESS_DOTNET_UNAVAILABLE',
+    };
+  }
+
+  const tmpPs1Path = path.join(
+    os.tmpdir(),
+    `haiwell_hwdev_inspect_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.ps1`
+  );
+
+  const parseInspectMarker = (text: string): Record<string, unknown> | null => {
+    const marker = '__HW_INSPECT_RESULT__:';
+    const idx = text.lastIndexOf(marker);
+    if (idx < 0) return null;
+    const line = text.slice(idx + marker.length).split(/\r?\n/)[0]?.trim();
+    if (!line) return null;
+    try {
+      return JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  };
+
+  try {
+    fs.writeFileSync(tmpPs1Path, script, 'utf8');
+    const { stdout } = await execFileAsync(
+      check.powershell32Path,
+      ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', tmpPs1Path],
+      { timeout: options.timeoutMs ?? 45_000, windowsHide: true, maxBuffer: 12 * 1024 * 1024 }
+    );
+    const parsed = parseInspectMarker(stdout);
+    if (parsed && parsed.ok === true) {
+      return { ok: true, mode: 'HEADLESS_DOTNET_INSPECT', snapshot: parsed, script };
+    }
+    return {
+      ok: false,
+      mode: 'HEADLESS_DOTNET_INSPECT',
+      snapshot: parsed ?? undefined,
+      script,
+      error: String(parsed?.error ?? `HEADLESS_INSPECT_PARSE_ERROR: ${stdout.trim().slice(0, 300)}`),
+    };
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException & { stdout?: string; stderr?: string };
+    const parsed = parseInspectMarker(e.stdout ?? '');
+    return {
+      ok: false,
+      mode: 'HEADLESS_DOTNET_INSPECT',
+      snapshot: parsed ?? undefined,
+      script,
+      error: String(parsed?.error ?? e.stderr ?? e.message ?? 'Unknown headless inspect failure'),
+    };
+  } finally {
+    try {
+      fs.rmSync(tmpPs1Path, { force: true });
+    } catch {
+      // ignore temp cleanup failure
+    }
+  }
+}
+
+// ============================================================================
+// Milestone 3: Headless .hwdev -> .hwrun Compile Pipeline & Diagnostic Parser
+// ============================================================================
+
+export interface HeadlessHwrunCompileOptions {
+  hwdevPath: string;
+  outputHwrunPath?: string;
+  installDir?: string;
+  captureRealRenderDir?: string;
+  timeoutMs?: number;
+  dryRun?: boolean;
+}
+
+export interface CompilerDiagnosticEntry {
+  severity: 'ERROR' | 'WARNING' | 'INFO';
+  source: string;
+  message: string;
+}
+
+export interface HeadlessHwrunCompileResult {
+  ok: boolean;
+  mode: 'HEADLESS_COMPILE_SUCCESS' | 'FALLBACK_GUI_COMPILE_REQUIRED' | 'DRY_RUN' | 'COMPILE_FAILED';
+  hwdevPath: string;
+  outputHwrunPath: string;
+  hwrunExists: boolean;
+  hwrunBytes: number;
+  hwrunSha256: string | null;
+  invokedMethod: string | null;
+  discoveredCompileMethods: string[];
+  diagnostics: CompilerDiagnosticEntry[];
+  capturedScreenshots: string[];
+  script: string;
+  error?: string | null;
+}
+
+export function parseHaiwellCompilerDiagnostics(rawLines: string[]): CompilerDiagnosticEntry[] {
+  const out: CompilerDiagnosticEntry[] = [];
+  for (const raw of rawLines) {
+    const line = raw.trim();
+    if (!line) continue;
+    const isErr = /\b(error|failed|exception|invalid|missing|cannot)\b/i.test(line);
+    const isWarn = !isErr && /\b(warn|warning|deprecated|unused|mismatch)\b/i.test(line);
+    const srcMatch = /^\[([^\]]+)\]\s*(.*)$/.exec(line);
+    out.push({
+      severity: isErr ? 'ERROR' : isWarn ? 'WARNING' : 'INFO',
+      source: srcMatch ? srcMatch[1] : 'HaiwellCompiler',
+      message: srcMatch ? srcMatch[2] : line,
+    });
+  }
+  return out;
+}
+
+export function buildHeadlessHwrunCompileScript(options: HeadlessHwrunCompileOptions): string {
+  const info = inspectHaiwellDesktopInstallation(options.installDir);
+  const outPath =
+    options.outputHwrunPath?.trim() ||
+    options.hwdevPath.replace(/\.hwdev$/i, '') + '.hwrun';
+
+  const payloadB64 = Buffer.from(
+    JSON.stringify({
+      installDir: info.installDir,
+      hwdevPath: options.hwdevPath,
+      outputHwrunPath: outPath,
+      captureRealRenderDir: options.captureRealRenderDir ?? '',
+    }),
+    'utf8'
+  ).toString('base64');
+
+  return [
+    `$ErrorActionPreference = 'Stop'`,
+    `$cfgJson = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${payloadB64}'))`,
+    `$cfg = $cfgJson | ConvertFrom-Json`,
+    ``,
+    `Add-Type -TypeDefinition @'`,
+    `using System;`,
+    `using System.Collections.Generic;`,
+    `using System.IO;`,
+    `using System.Reflection;`,
+    `using System.Security.Cryptography;`,
+    `using System.Windows.Forms;`,
+    ``,
+    `public sealed class HwCompileOutcome {`,
+    `    public bool ok { get; set; }`,
+    `    public string mode { get; set; }`,
+    `    public string hwdevPath { get; set; }`,
+    `    public string outputHwrunPath { get; set; }`,
+    `    public bool hwrunExists { get; set; }`,
+    `    public long hwrunBytes { get; set; }`,
+    `    public string hwrunSha256 { get; set; }`,
+    `    public string invokedMethod { get; set; }`,
+    `    public List<string> discoveredCompileMethods { get; set; }`,
+    `    public List<string> rawLogs { get; set; }`,
+    `    public List<string> capturedScreenshots { get; set; }`,
+    `    public string error { get; set; }`,
+    `}`,
+    ``,
+    `public static class HwHeadlessCompiler {`,
+    `    private static string Sha256File(string filePath) {`,
+    `        using (var sha = SHA256.Create())`,
+    `        using (var fs = File.OpenRead(filePath)) {`,
+    `            return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();`,
+    `        }`,
+    `    }`,
+    `    public static HwCompileOutcome Run(string installDir, string hwdevPath, string outputHwrunPath) {`,
+    `        var res = new HwCompileOutcome {`,
+    `            ok = false, mode = "COMPILE_FAILED", hwdevPath = hwdevPath, outputHwrunPath = outputHwrunPath,`,
+    `            hwrunExists = false, hwrunBytes = 0, hwrunSha256 = null, invokedMethod = null,`,
+    `            discoveredCompileMethods = new List<string>(), rawLogs = new List<string>(),`,
+    `            capturedScreenshots = new List<string>(), error = null`,
+    `        };`,
+    `        if (!Directory.Exists(installDir)) { res.error = "HAIWELL_INSTALL_DIR_NOT_FOUND: " + installDir; return res; }`,
+    `        if (!File.Exists(hwdevPath)) { res.error = "HWDEV_NOT_FOUND: " + hwdevPath; return res; }`,
+    `        object loaded = null; Type prjType = null; Form hiddenForm = null;`,
+    `        try {`,
+    `            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);`,
+    `            AppDomain.CurrentDomain.AssemblyResolve += (s, e) => {`,
+    `                string name = e.Name.Split(',')[0].Trim();`,
+    `                if (!seen.Add(name)) return null;`,
+    `                foreach (var ext in new[] { ".dll", ".exe" }) {`,
+    `                    string p = Path.Combine(installDir, name + ext);`,
+    `                    if (File.Exists(p)) return Assembly.LoadFrom(p);`,
+    `                }`,
+    `                return null;`,
+    `            };`,
+    `            Environment.CurrentDirectory = installDir;`,
+    `            var asmCommon = Assembly.LoadFrom(Path.Combine(installDir, "Scada.Common.dll"));`,
+    `            var asmPrj = Assembly.LoadFrom(Path.Combine(installDir, "Scada.Project.dll"));`,
+    `            var asmDev = Assembly.LoadFrom(Path.Combine(installDir, "Scada.Develop.exe"));`,
+    `            asmCommon.GetType("Scada.Common.HwCommon").GetMethod("Init", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);`,
+    `            prjType = asmPrj.GetType("Scada.Project.Project");`,
+    `            var prj = Activator.CreateInstance(prjType);`,
+    `            hiddenForm = new Form();`,
+    `            loaded = prjType.GetMethod("Load").Invoke(prj, new object[] { hwdevPath, false, hiddenForm, false, null });`,
+    `            if (loaded == null) throw new InvalidOperationException("HWDEV_LOAD_FAILED");`,
+    ``,
+    `            // Discover native compile/pack methods on Scada.Project.Project and Scada.Develop compiler helpers`,
+    `            MethodInfo chosen = null;`,
+    `            object targetObj = null;`,
+    `            object[] invokeArgs = null;`,
+    `            foreach (var m in prjType.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)) {`,
+    `                string mn = m.Name;`,
+    `                if (mn.IndexOf("Compile", StringComparison.OrdinalIgnoreCase) >= 0 ||`,
+    `                    mn.IndexOf("HwRun", StringComparison.OrdinalIgnoreCase) >= 0 ||`,
+    `                    mn.IndexOf("BuildRun", StringComparison.OrdinalIgnoreCase) >= 0 ||`,
+    `                    mn.IndexOf("ExportRun", StringComparison.OrdinalIgnoreCase) >= 0) {`,
+    `                    var ps = m.GetParameters();`,
+    `                    res.discoveredCompileMethods.Add(prjType.FullName + "." + mn + "(" + ps.Length + ")");`,
+    `                    if (chosen == null && ps.Length == 1 && ps[0].ParameterType == typeof(string)) {`,
+    `                        chosen = m; targetObj = m.IsStatic ? null : loaded; invokeArgs = new object[] { outputHwrunPath };`,
+    `                    } else if (chosen == null && ps.Length == 0) {`,
+    `                        chosen = m; targetObj = m.IsStatic ? null : loaded; invokeArgs = new object[0];`,
+    `                    }`,
+    `                }`,
+    `            }`,
+    `            if (chosen == null) {`,
+    `                foreach (var t in asmDev.GetTypes()) {`,
+    `                    if (t.Name.IndexOf("Compile", StringComparison.OrdinalIgnoreCase) < 0 &&`,
+    `                        t.Name.IndexOf("Build", StringComparison.OrdinalIgnoreCase) < 0) continue;`,
+    `                    foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.Static)) {`,
+    `                        var ps = m.GetParameters();`,
+    `                        res.discoveredCompileMethods.Add(t.FullName + "." + m.Name + "(" + ps.Length + ")");`,
+    `                    }`,
+    `                }`,
+    `                res.ok = false;`,
+    `                res.mode = "FALLBACK_GUI_COMPILE_REQUIRED";`,
+    `                res.rawLogs.Add("[HaiwellCompiler] Direct parameterless headless .hwrun compile API not exposed in this 3.50.x build; use Scada.Develop GUI Build/Compile or inspect discoveredCompileMethods.");`,
+    `                return res;`,
+    `            }`,
+    ``,
+    `            res.invokedMethod = chosen.DeclaringType.FullName + "." + chosen.Name;`,
+    `            object ret = chosen.Invoke(targetObj, invokeArgs);`,
+    `            if (ret != null) res.rawLogs.Add("[HaiwellCompiler] Return: " + Convert.ToString(ret));`,
+    `            if (File.Exists(outputHwrunPath)) {`,
+    `                var fi = new FileInfo(outputHwrunPath);`,
+    `                res.hwrunExists = true;`,
+    `                res.hwrunBytes = fi.Length;`,
+    `                res.hwrunSha256 = Sha256File(outputHwrunPath);`,
+    `                res.ok = true;`,
+    `                res.mode = "HEADLESS_COMPILE_SUCCESS";`,
+    `            } else {`,
+    `                res.ok = false;`,
+    `                res.mode = "FALLBACK_GUI_COMPILE_REQUIRED";`,
+    `                res.rawLogs.Add("[HaiwellCompiler] Method invoked but output .hwrun not found at " + outputHwrunPath);`,
+    `            }`,
+    `        } catch (Exception ex) {`,
+    `            Exception root = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;`,
+    `            res.ok = false;`,
+    `            res.mode = "COMPILE_FAILED";`,
+    `            res.error = root.GetType().Name + ": " + root.Message;`,
+    `            res.rawLogs.Add("[HaiwellCompiler] ERROR: " + res.error);`,
+    `        } finally {`,
+    `            if (loaded != null && prjType != null) {`,
+    `                try { prjType.GetMethod("RemoveFromOpeningProject").Invoke(loaded, new object[] { hwdevPath }); } catch {}`,
+    `            }`,
+    `            if (hiddenForm != null) { try { hiddenForm.Dispose(); } catch {} }`,
+    `        }`,
+    `        return res;`,
+    `    }`,
+    `}`,
+    `'@ -ReferencedAssemblies System.Windows.Forms`,
+    ``,
+    `$res = [HwHeadlessCompiler]::Run($cfg.installDir, $cfg.hwdevPath, $cfg.outputHwrunPath)`,
+    `Write-Output ("__HW_COMPILE_RESULT__:" + ($res | ConvertTo-Json -Depth 6 -Compress))`,
+    `if (-not $res.ok -and $res.mode -eq "COMPILE_FAILED") { exit 1 }`,
+  ].join('\n');
+}
+
+export async function compileHwdevToHwrunHeadless(
+  options: HeadlessHwrunCompileOptions
+): Promise<HeadlessHwrunCompileResult> {
+  const outputHwrunPath =
+    options.outputHwrunPath?.trim() ||
+    options.hwdevPath.replace(/\.hwdev$/i, '') + '.hwrun';
+  const check = canRunHeadlessDotNetDeploy(options.installDir);
+  const script = buildHeadlessHwrunCompileScript({
+    ...options,
+    outputHwrunPath,
+    installDir: check.installDir,
+  });
+
+  if (options.dryRun || !check.available) {
+    return {
+      ok: false,
+      mode: options.dryRun ? 'DRY_RUN' : 'FALLBACK_GUI_COMPILE_REQUIRED',
+      hwdevPath: options.hwdevPath,
+      outputHwrunPath,
+      hwrunExists: false,
+      hwrunBytes: 0,
+      hwrunSha256: null,
+      invokedMethod: null,
+      discoveredCompileMethods: [],
+      diagnostics: [
+        {
+          severity: 'INFO',
+          source: 'HaiwellCompiler',
+          message: options.dryRun
+            ? 'Dry-run mode: generated 32-bit .NET compile script without invoking Haiwell runtime.'
+            : `Headless .hwrun compilation requires Windows host with Haiwell 3.50.x (${check.reason ?? 'unavailable'}).`,
+        },
+      ],
+      capturedScreenshots: [],
+      script,
+      error: options.dryRun ? null : (check.reason ?? 'HEADLESS_DOTNET_UNAVAILABLE'),
+    };
+  }
+
+  const tmpPs1Path = path.join(
+    os.tmpdir(),
+    `haiwell_hwrun_compile_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.ps1`
+  );
+
+  const parseCompileMarker = (text: string): Record<string, unknown> | null => {
+    const marker = '__HW_COMPILE_RESULT__:';
+    const idx = text.lastIndexOf(marker);
+    if (idx < 0) return null;
+    const line = text.slice(idx + marker.length).split(/\r?\n/)[0]?.trim();
+    if (!line) return null;
+    try {
+      return JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  };
+
+  try {
+    fs.writeFileSync(tmpPs1Path, script, 'utf8');
+    const { stdout } = await execFileAsync(
+      check.powershell32Path,
+      ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', tmpPs1Path],
+      { timeout: options.timeoutMs ?? 60_000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }
+    );
+    const parsed = parseCompileMarker(stdout);
+    const rawLogs = Array.isArray(parsed?.rawLogs) ? parsed!.rawLogs.map(String) : [];
+    return {
+      ok: Boolean(parsed?.ok),
+      mode: (parsed?.mode as HeadlessHwrunCompileResult['mode']) ?? 'FALLBACK_GUI_COMPILE_REQUIRED',
+      hwdevPath: options.hwdevPath,
+      outputHwrunPath,
+      hwrunExists: Boolean(parsed?.hwrunExists),
+      hwrunBytes: Number(parsed?.hwrunBytes ?? 0),
+      hwrunSha256: parsed?.hwrunSha256 ? String(parsed.hwrunSha256) : null,
+      invokedMethod: parsed?.invokedMethod ? String(parsed.invokedMethod) : null,
+      discoveredCompileMethods: Array.isArray(parsed?.discoveredCompileMethods)
+        ? parsed!.discoveredCompileMethods.map(String)
+        : [],
+      diagnostics: parseHaiwellCompilerDiagnostics(rawLogs),
+      capturedScreenshots: Array.isArray(parsed?.capturedScreenshots)
+        ? parsed!.capturedScreenshots.map(String)
+        : [],
+      script,
+      error: parsed?.error ? String(parsed.error) : null,
+    };
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException & { stdout?: string; stderr?: string };
+    const parsed = parseCompileMarker(e.stdout ?? '');
+    const rawLogs = Array.isArray(parsed?.rawLogs)
+      ? parsed!.rawLogs.map(String)
+      : [String(e.stderr || e.message || 'Unknown headless compile failure')];
+    return {
+      ok: false,
+      mode: 'COMPILE_FAILED',
+      hwdevPath: options.hwdevPath,
+      outputHwrunPath,
+      hwrunExists: false,
+      hwrunBytes: 0,
+      hwrunSha256: null,
+      invokedMethod: parsed?.invokedMethod ? String(parsed.invokedMethod) : null,
+      discoveredCompileMethods: Array.isArray(parsed?.discoveredCompileMethods)
+        ? parsed!.discoveredCompileMethods.map(String)
+        : [],
+      diagnostics: parseHaiwellCompilerDiagnostics(rawLogs),
+      capturedScreenshots: [],
+      script,
+      error: String(parsed?.error ?? e.stderr ?? e.message ?? 'Unknown headless compile failure'),
+    };
+  } finally {
+    try {
+      fs.rmSync(tmpPs1Path, { force: true });
+    } catch {
+      // ignore temp cleanup failure
+    }
+  }
+}
+

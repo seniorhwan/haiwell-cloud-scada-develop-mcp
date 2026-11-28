@@ -42,6 +42,7 @@ import {
   resolveToolProfile,
   serializeToolCatalog,
 } from './src/mcp/toolRegistry';
+import { defaultHumanApprovalGate, type HumanApprovalGate } from './src/mcp/humanApprovalGate';
 
 const __filename = fileURLToPath(import.meta.url);
 const PORT = Number(process.env.PORT ?? 3000);
@@ -66,8 +67,10 @@ function getBaseUrl(req: express.Request): string {
 
 export interface ServerSecurityOptions {
   authToken?: string;
+  approvalAdminToken?: string;
   allowedOrigins?: string[];
   rateLimitPerMin?: number;
+  approvalGate?: HumanApprovalGate;
 }
 
 function timingSafeBearerMatch(headerVal: string | undefined, expectedToken: string): boolean {
@@ -95,6 +98,9 @@ export function createApp(
   app.use(express.json({ limit: '2mb' }));
 
   const authToken = securityOpts.authToken ?? process.env.HAIWELL_MCP_AUTH_TOKEN?.trim() ?? '';
+  const approvalAdminToken =
+    securityOpts.approvalAdminToken ?? process.env.HAIWELL_APPROVAL_ADMIN_TOKEN?.trim() ?? '';
+  const approvalGate = securityOpts.approvalGate ?? defaultHumanApprovalGate;
   const allowedOrigins = (
     securityOpts.allowedOrigins ??
     (process.env.HAIWELL_MCP_ALLOWED_ORIGINS
@@ -175,20 +181,45 @@ export function createApp(
       return;
     }
 
-    res.setHeader('Access-Control-Allow-Origin', allowedOrigins.length > 0 && origin ? req.headers.origin! : '*');
+    const normPath = normalizeHttpPath(req.path);
+    const isApprovalRoute = normPath === '/api/approvals' || normPath.startsWith('/api/approvals/');
+    if (isApprovalRoute) {
+      // Never allow wildcard CORS on human approval endpoints (including OPTIONS preflight)
+      if (origin && allowedOrigins.length > 0 && !allowedOrigins.includes('*') && allowedOrigins.includes(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', req.headers.origin!);
+        res.setHeader('Vary', 'Origin');
+      }
+    } else {
+      res.setHeader('Access-Control-Allow-Origin', allowedOrigins.length > 0 && origin ? req.headers.origin! : '*');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Authorization, X-Request-Id');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Authorization, X-Request-Id, X-Human-Operator-Confirm'
+    );
     res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, Mcp-Protocol-Version, X-Execution-Time-Ms, X-Request-Id, Retry-After');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
     }
 
-    // Enforce Bearer auth on execution/export endpoints when HAIWELL_MCP_AUTH_TOKEN is configured
-    const normPath = normalizeHttpPath(req.path);
+    // Enforce Bearer auth on execution/export/approval endpoints when configured
     const requiresAuth =
       normPath === '/mcp' || normPath === '/api/rpc' || normPath.startsWith('/api/projects/');
-    if (authToken && requiresAuth && !timingSafeBearerMatch(req.headers.authorization, authToken)) {
+    if (isApprovalRoute) {
+      const effectiveAdminToken = approvalAdminToken || authToken;
+      if (effectiveAdminToken && !timingSafeBearerMatch(req.headers.authorization, effectiveAdminToken)) {
+        res.setHeader('WWW-Authenticate', 'Bearer realm="haiwell-human-approval-gate"');
+        res.status(401).json({
+          ok: false,
+          error: {
+            code: 'HUMAN_OPERATOR_AUTH_REQUIRED',
+            message: 'Out-of-band human approval endpoints require valid operator Bearer token (HAIWELL_APPROVAL_ADMIN_TOKEN or HAIWELL_MCP_AUTH_TOKEN).',
+          },
+        });
+        return;
+      }
+    } else if (authToken && requiresAuth && !timingSafeBearerMatch(req.headers.authorization, authToken)) {
       res.setHeader('WWW-Authenticate', 'Bearer realm="haiwell-cloud-scada-mcp"');
       res.status(401).json({
         ok: false,
@@ -312,6 +343,7 @@ export function createApp(
           codex: `${baseUrl}/api/skills/codex`,
         },
         health: `${baseUrl}/api/health`,
+        humanApprovals: `${baseUrl}/api/approvals`,
       },
       counts: {
         domains: HAIWELL_CAPABILITY_MATRIX.length,
@@ -557,6 +589,86 @@ export function createApp(
       res.json(buildProjectExportBundle(project));
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : 'Project not found' });
+    }
+  });
+
+  // =========================================================================
+  // 3. OUT-OF-BAND HUMAN APPROVAL GATE (NEVER EXPOSED AS AN MCP TOOL)
+  // =========================================================================
+  app.get('/api/approvals', (req, res) => {
+    const statusParam = typeof req.query.status === 'string' ? req.query.status.toUpperCase() : undefined;
+    const validStatuses = new Set(['PENDING', 'APPROVED', 'CONSUMED', 'REJECTED', 'EXPIRED']);
+    const status = statusParam && validStatuses.has(statusParam)
+      ? (statusParam as 'PENDING' | 'APPROVED' | 'CONSUMED' | 'REJECTED' | 'EXPIRED')
+      : undefined;
+    res.json({
+      ok: true,
+      challenges: approvalGate.listChallenges({ status }),
+    });
+  });
+
+  app.post('/api/approvals/:challengeId/approve', (req, res) => {
+    const confirmHeader = String(req.headers['x-human-operator-confirm'] ?? '').trim().toUpperCase();
+    if (!approvalAdminToken && !authToken && confirmHeader !== 'APPROVE') {
+      res.status(403).json({
+        ok: false,
+        error: {
+          code: 'HUMAN_CONFIRM_HEADER_REQUIRED',
+          message:
+            'When HAIWELL_APPROVAL_ADMIN_TOKEN is not configured, include header "X-Human-Operator-Confirm: APPROVE" to confirm out-of-band operator sign-off.',
+        },
+      });
+      return;
+    }
+    const operatorName =
+      typeof req.body?.operatorName === 'string' && req.body.operatorName.trim().length > 0
+        ? req.body.operatorName
+        : typeof req.body?.approvedBy === 'string'
+          ? req.body.approvedBy
+          : '';
+    const expectedPayloadSha256 =
+      typeof req.body?.expectedPayloadSha256 === 'string' ? req.body.expectedPayloadSha256 : undefined;
+    try {
+      const result = approvalGate.approveChallengeAsHuman(
+        req.params.challengeId,
+        operatorName,
+        expectedPayloadSha256
+      );
+      res.json({
+        ok: true,
+        challenge: result.challenge,
+        approvalToken: result.approvalToken,
+      });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: {
+          code: 'APPROVAL_FAILED',
+          message: err instanceof Error ? err.message : 'Unable to approve challenge.',
+        },
+      });
+    }
+  });
+
+  app.post('/api/approvals/:challengeId/reject', (req, res) => {
+    const operatorName =
+      typeof req.body?.operatorName === 'string' && req.body.operatorName.trim().length > 0
+        ? req.body.operatorName
+        : typeof req.body?.approvedBy === 'string' && req.body.approvedBy.trim().length > 0
+          ? req.body.approvedBy
+          : 'operator';
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+    try {
+      const challenge = approvalGate.rejectChallengeAsHuman(req.params.challengeId, operatorName, reason);
+      res.json({ ok: true, challenge });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: {
+          code: 'REJECTION_FAILED',
+          message: err instanceof Error ? err.message : 'Unable to reject challenge.',
+        },
+      });
     }
   });
 

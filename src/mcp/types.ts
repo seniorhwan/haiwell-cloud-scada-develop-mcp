@@ -661,3 +661,271 @@ export interface HaiwellProject {
   security: SecurityPolicy;
   auditLog: AuditLogEntry[];
 }
+
+// ============================================================================
+// End-to-End Factory Automation Types (Milestones 1–4)
+// ============================================================================
+
+export interface HwdevTableSchema {
+  tableName: string;
+  columns: { name: string; type: string; pk: boolean }[];
+  rowCount: number;
+}
+
+export interface HwdevInspectSnapshot {
+  ok: boolean;
+  hwdevPath: string;
+  projectName: string;
+  projectResolution?: { width: number; height: number };
+  targetHardware?: HaiwellTargetHardware;
+  startupWindowId?: number | null;
+  schema: HwdevTableSchema[];
+  devices: {
+    id: string;
+    name: string;
+    protocol: PlcDriverProtocol;
+    transport: 'TCP' | 'RTU' | 'UDP' | 'CLOUD_TUNNEL';
+    host?: string;
+    port?: number;
+    stationId: number;
+    byteOrder?: 'ABCD' | 'CDAB' | 'BADC' | 'DCBA';
+    rawMeta?: Record<string, unknown>;
+  }[];
+  variableGroups: { id: number; name: string }[];
+  variables: {
+    id: number;
+    name: string;
+    fullName: string;
+    dataType: TagDataType;
+    scope: TagScope;
+    deviceName?: string;
+    address?: string;
+    access: 'RO' | 'RW' | 'WO';
+    alwaysCollect?: boolean;
+    description?: string;
+    initValue?: number | boolean | string;
+  }[];
+  windows: {
+    id: number;
+    windowId: number;
+    name: string;
+    width?: number;
+    height?: number;
+    widgetCount?: number;
+    docBytes?: number;
+  }[];
+  tasks: {
+    id: number;
+    name: string;
+    script: string;
+    memo?: string;
+  }[];
+  events: {
+    id: number;
+    name: string;
+    sourceTag?: string;
+    condition?: string;
+    actionSummary?: string;
+  }[];
+  alarms: {
+    id: string;
+    name: string;
+    tagName: string;
+    condition: AlarmDefinition['condition'];
+    threshold: number;
+    priority: 1 | 2 | 3 | 4;
+    message?: string;
+  }[];
+  warnings: string[];
+  error?: string | null;
+}
+
+export interface SemanticDiffItem {
+  entityType: 'device' | 'variable' | 'screen' | 'task' | 'event' | 'alarm';
+  key: string;
+  change: 'ADDED' | 'MODIFIED' | 'REMOVED';
+  details: string;
+  risk: 'LOW' | 'MEDIUM' | 'HIGH';
+}
+
+export interface HwdevSemanticDiffResult {
+  projectId: string;
+  hwdevPath: string;
+  hasChanges: boolean;
+  summary: {
+    added: number;
+    modified: number;
+    removed: number;
+    highRiskChanges: number;
+    byEntity: Record<'device' | 'variable' | 'screen' | 'task' | 'event' | 'alarm', { added: number; modified: number; removed: number }>;
+  };
+  items: SemanticDiffItem[];
+  recommendedActions: string[];
+  diffSha256: string;
+}
+
+export type ByteOrder32 = 'ABCD' | 'CDAB' | 'BADC' | 'DCBA';
+
+export interface EndiannessDecodeMatrix {
+  word0Hex: string;
+  word1Hex: string;
+  float32: Record<ByteOrder32, number | null>;
+  int32: Record<ByteOrder32, number>;
+  uint32: Record<ByteOrder32, number>;
+}
+
+export interface ModbusLoopCheckTagResult {
+  tagName: string;
+  deviceId: string;
+  address: string;
+  functionCode: 1 | 2 | 3 | 4;
+  modbusOffset0Based: number;
+  wordSpan: number;
+  dataType: TagDataType;
+  status: 'PASS' | 'WARN' | 'FAIL' | 'SKIPPED';
+  latencyMs: number;
+  rawRegisters?: number[];
+  rawCoils?: boolean[];
+  decodedValue?: number | boolean | string | null;
+  scaledEngineeringValue?: number | boolean | string | null;
+  endiannessProbe?: EndiannessDecodeMatrix;
+  configuredByteOrder?: ByteOrder32;
+  suggestedByteOrder?: ByteOrder32;
+  notes: string[];
+}
+
+export interface ModbusLoopCheckReport {
+  projectId: string;
+  host: string;
+  port: number;
+  unitId: number;
+  executedAt: string;
+  readOnlyMode: true;
+  summary: {
+    totalChecked: number;
+    passed: number;
+    warned: number;
+    failed: number;
+    skipped: number;
+    avgLatencyMs: number;
+  };
+  results: ModbusLoopCheckTagResult[];
+}
+
+export interface FatAssertion {
+  kind:
+    | 'TAG_EQUALS'
+    | 'TAG_RANGE'
+    | 'ALARM_ACTIVE'
+    | 'ALARM_INACTIVE'
+    | 'ESTOP_TRIPPED'
+    | 'OUTPUT_SAFE';
+  tagName?: string;
+  alarmId?: string;
+  expectedValue?: number | boolean | string;
+  min?: number;
+  max?: number;
+  tolerance?: number;
+  description?: string;
+}
+
+export interface FatScenarioStep {
+  name: string;
+  injectTagValues?: Record<string, number | boolean | string>;
+  injectRawAdcValues?: Record<string, number>;
+  steps?: number;
+  scanIntervalMs?: number;
+  eStopTagName?: string;
+  enforceEStopSafeState?: boolean;
+  assertions: FatAssertion[];
+}
+
+export interface FatScenarioSpec {
+  id: string;
+  name: string;
+  description?: string;
+  initialTagValues?: Record<string, number | boolean | string>;
+  steps: FatScenarioStep[];
+}
+
+export interface FatAssertionOutcome {
+  passed: boolean;
+  kind: FatAssertion['kind'];
+  target: string;
+  expected: string;
+  actual: string;
+  description?: string;
+}
+
+export interface FatSuiteResult {
+  projectId: string;
+  projectRevision: number;
+  executedAt: string;
+  overallPassed: boolean;
+  summary: {
+    scenariosTotal: number;
+    scenariosPassed: number;
+    stepsTotal: number;
+    assertionsTotal: number;
+    assertionsPassed: number;
+    assertionsFailed: number;
+  };
+  scenarios: {
+    id: string;
+    name: string;
+    passed: boolean;
+    steps: {
+      name: string;
+      passed: boolean;
+      stepsExecuted: number;
+      eStopTripped: boolean;
+      activeAlarmIds: string[];
+      scriptErrors: string[];
+      assertions: FatAssertionOutcome[];
+    }[];
+  }[];
+  certificateSha256: string;
+  markdownReport: string;
+}
+
+export type PhysicalActionType = 'LIVE_PLC_WRITE' | 'HMI_RUNTIME_DEPLOY';
+
+export interface HumanApprovalChallenge {
+  challengeId: string;
+  actionType: PhysicalActionType;
+  projectId: string;
+  targetHost: string;
+  summary: string;
+  payloadSha256: string;
+  payloadPreview: Record<string, unknown>;
+  createdAt: string;
+  expiresAt: string;
+  status: 'PENDING' | 'APPROVED' | 'CONSUMED' | 'REJECTED' | 'EXPIRED';
+  approvedBy?: string;
+  approvedAt?: string;
+  rejectedBy?: string;
+  rejectedAt?: string;
+  consumedAt?: string;
+  rejectionReason?: string;
+}
+
+export interface ReleaseBundleManifest {
+  releaseId: string;
+  projectId: string;
+  projectName: string;
+  projectVersion: string;
+  projectRevision: number;
+  targetHardware: HaiwellTargetHardware;
+  createdAt: string;
+  artifacts: {
+    relativePath: string;
+    sha256: string;
+    bytes: number;
+    role: 'HWEXPORT_XML' | 'FAT_REPORT' | 'SEMANTIC_DIFF' | 'SAFETY_AUDIT' | 'ROLLBACK_SCRIPT' | 'PROJECT_JSON';
+  }[];
+  bundleSha256: string;
+  safetyAuditReady: boolean;
+  fatPassed: boolean | null;
+  rollbackInstructions: string[];
+}
+
