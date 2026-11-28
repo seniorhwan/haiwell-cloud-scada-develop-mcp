@@ -22,8 +22,10 @@ import { detectWidgetCollisions, renderScreenToSvg, validateHmiScreen } from './
 import type {
   HaiwellProject,
   HaiwellTargetHardware,
+  HmiIndustryDomain,
   HmiPipeRoute,
   HmiScreen,
+  HmiScreenLevel,
   HmiWidget,
   HmiWidgetType,
   TagDataType,
@@ -797,6 +799,8 @@ export interface PidCompileInput {
   width: number;
   height: number;
   layoutStandard: HmiScreen['layoutStandard'];
+  industryDomain?: HmiIndustryDomain;
+  screenLevel?: HmiScreenLevel;
   includeAlarmBanner?: boolean;
   includeNavBar?: boolean;
   nodes: PidNodeInput[];
@@ -1106,6 +1110,8 @@ export function compilePidScreen(
     width: input.width,
     height: input.height,
     layoutStandard: input.layoutStandard,
+    ...(input.industryDomain ? { industryDomain: input.industryDomain } : {}),
+    ...(input.screenLevel ? { screenLevel: input.screenLevel } : {}),
     backgroundColor: input.layoutStandard === 'ISA_101_HIGH_PERFORMANCE' ? '#E5E7EB' : '#F1F5F9',
     autoScaleMobile: true,
     autoScaleWeb: true,

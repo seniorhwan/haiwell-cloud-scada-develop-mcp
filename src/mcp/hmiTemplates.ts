@@ -1,5 +1,13 @@
 import { getGroupPanelHeaderHeight, resolveScreenTheme } from './hmiDesignSystem';
-import type { HmiPipeRoute, HmiScreen, HmiThemeId, HmiVisualRole, HmiWidget } from './types';
+import type {
+  HmiIndustryDomain,
+  HmiPipeRoute,
+  HmiScreen,
+  HmiScreenLevel,
+  HmiThemeId,
+  HmiVisualRole,
+  HmiWidget,
+} from './types';
 
 export type HmiTemplateKind =
   | 'INDUSTRIAL_LINE_OVERVIEW'
@@ -71,6 +79,8 @@ export interface InstantiateTemplateInput {
   name: string;
   title: string;
   themeId?: HmiThemeId;
+  industryDomain?: HmiIndustryDomain;
+  screenLevel?: HmiScreenLevel;
   panelTitles?: TemplatePanelTitles;
   width?: number;
   height?: number;
@@ -391,6 +401,9 @@ export function instantiateHmiTemplateDetailed(input: InstantiateTemplateInput):
       height: 466,
     });
     const cmds = takeWithWarning(input.commands, 3, 'commands', warnings);
+    const cmdGap = cmds.length <= 2 ? 20 : 16;
+    const cmdW = cmds.length === 1 ? 140 : cmds.length === 2 ? 128 : 84;
+    const cmdStartX = cmds.length === 3 ? 26 : 28;
     cmds.forEach((c, i) => {
       widgets.push({
         id: `${key}_cmd_${i}`,
@@ -399,9 +412,9 @@ export function instantiateHmiTemplateDetailed(input: InstantiateTemplateInput):
         tagName: c.tagName,
         writeEnabled: true,
         visualRole: c.role ?? 'DEFAULT',
-        x: 28 + i * 96,
+        x: cmdStartX + i * (cmdW + cmdGap),
         y: 100,
-        width: 88,
+        width: cmdW,
         height: 90,
       });
     });
@@ -673,7 +686,11 @@ export function instantiateHmiTemplateDetailed(input: InstantiateTemplateInput):
       width: 992,
       height: 138,
     });
-    takeWithWarning(input.quickCommands, 3, 'quickCommands', warnings).forEach((qc, i) => {
+    const qcs = takeWithWarning(input.quickCommands, 3, 'quickCommands', warnings);
+    const qcGap = qcs.length <= 2 ? 20 : 16;
+    const qcW = qcs.length === 1 ? 140 : qcs.length === 2 ? 128 : 84;
+    const qcStartX = qcs.length === 3 ? 28 : 32;
+    qcs.forEach((qc, i) => {
       widgets.push({
         id: `${key}_qc_${i}`,
         type: 'BIT_BUTTON',
@@ -681,9 +698,9 @@ export function instantiateHmiTemplateDetailed(input: InstantiateTemplateInput):
         tagName: qc.tagName,
         writeEnabled: true,
         visualRole: qc.role ?? 'DEFAULT',
-        x: 32 + i * 96,
+        x: qcStartX + i * (qcW + qcGap),
         y: 426,
-        width: 86,
+        width: qcW,
         height: 88,
       });
     });
@@ -772,9 +789,9 @@ export function instantiateHmiTemplateDetailed(input: InstantiateTemplateInput):
         tagName: outp.tagName,
         writeEnabled: true,
         visualRole: outp.role ?? 'DEFAULT',
-        x: 536 + col * 116,
+        x: 534 + col * 118,
         y: 108 + row * 190,
-        width: 106,
+        width: 102,
         height: 110,
       });
     });
@@ -789,9 +806,9 @@ export function instantiateHmiTemplateDetailed(input: InstantiateTemplateInput):
         writeEnabled: true,
         visualRole: cmd.role ?? 'DEFAULT',
         x: 46,
-        y: 96 + i * 114,
+        y: 98 + i * 114,
         width: 128,
-        height: 108,
+        height: 96,
       });
     });
     if (input.stationCounter) {
@@ -932,7 +949,11 @@ export function instantiateHmiTemplateDetailed(input: InstantiateTemplateInput):
     const panelH = hasBottomNav ? 444 : 500;
 
     widgets.push({ id: `${key}_p_left`, type: 'GROUP_PANEL', label: input.panelTitles?.left ?? 'LINE CONTROL & PLC STATUS', x: 12, y: 84, width: 298, height: panelH });
-    takeWithWarning(input.commands, 3, 'commands', warnings).forEach((cmd, i) => {
+    const hubCmds = takeWithWarning(input.commands, 3, 'commands', warnings);
+    const hubCmdGap = hubCmds.length <= 2 ? 20 : 16;
+    const hubCmdW = hubCmds.length === 1 ? 140 : hubCmds.length === 2 ? 126 : 80;
+    const hubCmdStartX = hubCmds.length === 3 ? 22 : 24;
+    hubCmds.forEach((cmd, i) => {
       widgets.push({
         id: `${key}_cmd_${i}`,
         type: 'BIT_BUTTON',
@@ -940,9 +961,9 @@ export function instantiateHmiTemplateDetailed(input: InstantiateTemplateInput):
         tagName: cmd.tagName,
         writeEnabled: true,
         visualRole: cmd.role ?? 'DEFAULT',
-        x: 20 + i * 95,
+        x: hubCmdStartX + i * (hubCmdW + hubCmdGap),
         y: hasBottomNav ? 118 : 122,
-        width: 90,
+        width: hubCmdW,
         height: hasBottomNav ? 98 : 108,
       });
     });
@@ -1304,6 +1325,8 @@ export function instantiateHmiTemplateDetailed(input: InstantiateTemplateInput):
     height: 600,
     layoutStandard: 'ISA_101_HIGH_PERFORMANCE',
     ...(input.themeId ? { themeId: input.themeId } : {}),
+    ...(input.industryDomain ? { industryDomain: input.industryDomain } : {}),
+    ...(input.screenLevel ? { screenLevel: input.screenLevel } : {}),
     backgroundColor: theme.canvasBg,
     autoScaleMobile: true,
     autoScaleWeb: true,

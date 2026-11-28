@@ -140,6 +140,8 @@ const VISUAL_ROLES = [
 ] as const;
 
 const THEME_IDS = ['ISA_101_LIGHT', 'CONTROL_ROOM_DARK', 'HIGH_CONTRAST_TOUCH'] as const;
+const INDUSTRY_DOMAINS = ['PROCESS_CONTINUOUS', 'DISCRETE_MANUFACTURING', 'HYBRID_BATCH_CPG'] as const;
+const SCREEN_LEVELS = ['L1_OVERVIEW', 'L2_AREA', 'L3_DETAIL', 'L4_DIAGNOSTICS'] as const;
 
 const WIDGET_PROPS_SCHEMA = z
   .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
@@ -2843,6 +2845,8 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
           .enum(['ISA_101_HIGH_PERFORMANCE', 'STANDARD_INDUSTRIAL', 'MOBILE_UNIFIED'])
           .default('ISA_101_HIGH_PERFORMANCE'),
         themeId: z.enum(THEME_IDS).optional(),
+        industryDomain: z.enum(INDUSTRY_DOMAINS).optional(),
+        screenLevel: z.enum(SCREEN_LEVELS).optional(),
         columns: z.number().int().min(1).max(8).default(4),
         includeAlarmBanner: z.boolean().default(true),
         includeNavBar: z.boolean().default(true),
@@ -3163,6 +3167,8 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
       layoutStandard: z
         .enum(['ISA_101_HIGH_PERFORMANCE', 'STANDARD_INDUSTRIAL', 'MOBILE_UNIFIED'])
         .default('ISA_101_HIGH_PERFORMANCE'),
+      industryDomain: z.enum(INDUSTRY_DOMAINS).optional(),
+      screenLevel: z.enum(SCREEN_LEVELS).optional(),
       includeAlarmBanner: z.boolean().default(true),
       includeNavBar: z.boolean().default(true),
       nodes: z
@@ -3501,6 +3507,8 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
       width: z.number().int().min(320).max(3840).default(1024),
       height: z.number().int().min(240).max(2160).default(600),
       themeId: z.enum(THEME_IDS).optional(),
+      industryDomain: z.enum(INDUSTRY_DOMAINS).optional(),
+      screenLevel: z.enum(SCREEN_LEVELS).optional(),
       panelTitles: z
         .object({
           left: z.string().min(1).max(80).optional(),

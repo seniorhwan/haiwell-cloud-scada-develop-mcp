@@ -823,7 +823,7 @@ function repairAutoFixCollisions(screen: HmiScreen, appliedFixes: string[]): voi
 }
 
 const COLOR_ONLY_LABEL_RE =
-  /^(red|green|yellow|amber|orange|blue|lamp|led|light|indicator|status|btn|button|on\/off|\d+)$/i;
+  /^(?:(?:red|green|yellow|amber|orange|blue|white)(?:\s+(?:lamp|led|light|indicator|status|btn|button))?|lamp|led|light|indicator|status|btn|button|on\/off|\d+)$/i;
 const DISCRETE_COUNTER_RE =
   /\b(count|counter|cycles?|parts?|pcs|qty|batch|recipe|code|fault.?code|shift|index|id)\b/i;
 const ANALOG_PROCESS_LABEL_RE =

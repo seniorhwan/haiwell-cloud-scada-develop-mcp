@@ -20,7 +20,9 @@ import {
 import type {
   HaiwellTargetHardware,
   HmiFaceplateTemplate,
+  HmiIndustryDomain,
   HmiScreen,
+  HmiScreenLevel,
   HmiThemeId,
   HmiVisualRole,
   HmiWidget,
@@ -221,6 +223,8 @@ export interface AutoLayoutSpec {
   height: number;
   layoutStandard: HmiScreen['layoutStandard'];
   themeId?: HmiThemeId;
+  industryDomain?: HmiIndustryDomain;
+  screenLevel?: HmiScreenLevel;
   includeAlarmBanner?: boolean;
   includeNavBar?: boolean;
   columns?: number;
@@ -486,6 +490,8 @@ export function generateAutoLayoutScreenDetailed(spec: AutoLayoutSpec): AutoLayo
       height: spec.height,
       layoutStandard: spec.layoutStandard,
       ...(spec.themeId ? { themeId: spec.themeId } : {}),
+      ...(spec.industryDomain ? { industryDomain: spec.industryDomain } : {}),
+      ...(spec.screenLevel ? { screenLevel: spec.screenLevel } : {}),
       backgroundColor: defaultBg,
       autoScaleMobile: true,
       autoScaleWeb: true,

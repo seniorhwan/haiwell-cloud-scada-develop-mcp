@@ -1031,3 +1031,145 @@ test('S&P 500 Factory HMI Playbook resource & domain-aware evidence-tagged human
   assert.equal(safety.deploymentReady, true);
 });
 
+test('Recheck regression: all 8 templates pass zero-warning human-factors & spatial audits (1024x600 & 800x480), two-word CVD labels flagged, and industryDomain/screenLevel persist across all generators', async () => {
+  const templates = [
+    'INDUSTRIAL_LINE_OVERVIEW',
+    'MULTI_STATION_PROCESS_FLOW',
+    'ALARMS_TRENDS_DIAGNOSTICS',
+    'STATION_IO_DETAIL',
+    'STATION_IO_MONITOR',
+    'MAIN_NAVIGATION_HUB',
+    'STATION_ALARMS_SIMPLE',
+    'EDGE_LOGGER_CONSOLE',
+  ] as const;
+
+  const cmdPairs = [
+    [
+      { label: 'START', tagName: 'Start_Cmd', role: 'PRIMARY_ACTION' as const },
+      { label: 'STOP', tagName: 'Stop_Cmd', role: 'DANGER_ACTION' as const },
+    ],
+    [
+      { label: 'START', tagName: 'Start_Cmd', role: 'PRIMARY_ACTION' as const },
+      { label: 'PAUSE', tagName: 'Pause_Cmd', role: 'WARNING_ACTION' as const },
+      { label: 'STOP', tagName: 'Stop_Cmd', role: 'DANGER_ACTION' as const },
+    ],
+  ];
+
+  for (const tpl of templates) {
+    for (const [w, h, hw] of [
+      [1024, 600, 'PC_SCADA'],
+      [800, 480, 'CLOUD_HMI_C7'],
+    ] as const) {
+      for (const cmds of cmdPairs) {
+        const res = instantiateHmiTemplateDetailed({
+          template: tpl,
+          screenId: 'scr_mat',
+          name: 'Matrix_Check',
+          title: 'FACTORY SCREEN',
+          width: w,
+          height: h,
+          commands: cmds,
+          quickCommands: cmds,
+          outputs: cmds,
+          navTabs: [
+            { label: 'HOME', targetScreenName: 'Home', active: true },
+            { label: 'ALARMS', targetScreenName: 'Alarms' },
+          ],
+        });
+        const audit = auditHmiScreenDesign(res.screen, {}, { targetHardware: hw });
+        const val = validateHmiScreen(res.screen, {}, { targetHardware: hw });
+        assert.equal(audit.blockingCount, 0, `${tpl} ${w}x${h} must have 0 blocking issues`);
+        assert.equal(
+          audit.warningCount,
+          0,
+          `${tpl} ${w}x${h} (${cmds.length} cmds) must have 0 human-factors warnings, got: ${JSON.stringify(audit.issues)}`
+        );
+        assert.equal(val.collisions.length, 0, `${tpl} ${w}x${h} must have 0 collisions`);
+        assert.equal(val.outOfBounds.length, 0, `${tpl} ${w}x${h} must have 0 OOB`);
+        assert.equal(val.touchTargetViolations.length, 0, `${tpl} ${w}x${h} must have 0 touch violations`);
+      }
+    }
+  }
+
+  // Two-word color-only labels (RED LAMP / GREEN LED) must be caught for red-green CVD operators
+  const cvdScreen: HmiScreen = {
+    id: 'scr_cvd_two_word',
+    name: 'CVD Two Word',
+    width: 800,
+    height: 480,
+    layoutStandard: 'ISA_101_HIGH_PERFORMANCE',
+    backgroundColor: '#F1F5F9',
+    autoScaleMobile: true,
+    autoScaleWeb: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    widgets: [
+      { id: 'l1', type: 'BIT_LAMP', label: 'RED LAMP', x: 24, y: 24, width: 140, height: 48, visualRole: 'DANGER_ACTION' },
+      { id: 'l2', type: 'BIT_LAMP', label: 'GREEN LED', x: 184, y: 24, width: 140, height: 48 },
+    ],
+  };
+  const cvdAudit = auditHmiScreenDesign(cvdScreen);
+  const cvdIds = cvdAudit.issues.filter((i) => i.code === 'HMI-HF-COLOR-ONLY-CODING').map((i) => i.widgetId);
+  assert.deepEqual(cvdIds, ['l1', 'l2']);
+
+  // industryDomain & screenLevel must persist across template_instantiate, screen_generate, and pid_compile
+  const store = new HaiwellProjectStore();
+  await invokeHaiwellTool(
+    'haiwell_hmi_template_instantiate',
+    {
+      projectId: 'prj_chiller_plant_01',
+      template: 'MAIN_NAVIGATION_HUB',
+      screenId: 'scr_dom_tpl',
+      name: 'Domain_Tpl',
+      title: 'CELL HUB',
+      industryDomain: 'DISCRETE_MANUFACTURING',
+      screenLevel: 'L1_OVERVIEW',
+    },
+    store
+  );
+  await invokeHaiwellTool(
+    'haiwell_hmi_screen_generate',
+    {
+      projectId: 'prj_chiller_plant_01',
+      screenId: 'scr_dom_gen',
+      name: 'Domain_Gen',
+      industryDomain: 'HYBRID_BATCH_CPG',
+      screenLevel: 'L2_AREA',
+      items: [{ type: 'NUMERIC_DISPLAY', label: 'Batch Temp', tagName: 'Supply_Temp_C', unit: '°C' }],
+    },
+    store
+  );
+  await invokeHaiwellTool(
+    'haiwell_hmi_pid_compile',
+    {
+      projectId: 'prj_chiller_plant_01',
+      screenId: 'scr_dom_pid',
+      name: 'Domain_Pid',
+      industryDomain: 'PROCESS_CONTINUOUS',
+      screenLevel: 'L2_AREA',
+      nodes: [
+        { id: 'p1', type: 'PUMP', label: 'Pump 1', tagName: 'Pump1_Run_Cmd' },
+        { id: 'v1', type: 'VALVE', label: 'Valve 1', tagName: 'Valve_Position_Pct' },
+      ],
+      edges: [{ from: 'p1', to: 'v1', fluid: 'CHILLED_WATER' }],
+    },
+    store
+  );
+
+  for (const [screenId, expectedDomain, expectedLevel] of [
+    ['scr_dom_tpl', 'DISCRETE_MANUFACTURING', 'L1_OVERVIEW'],
+    ['scr_dom_gen', 'HYBRID_BATCH_CPG', 'L2_AREA'],
+    ['scr_dom_pid', 'PROCESS_CONTINUOUS', 'L2_AREA'],
+  ] as const) {
+    const res = await invokeHaiwellTool(
+      'haiwell_hmi_design_audit',
+      { projectId: 'prj_chiller_plant_01', screenId },
+      store
+    );
+    assert.equal(res.ok, true);
+    const rep = (res.data as { screens: { industryDomain: string; screenLevel?: string }[] }).screens[0];
+    assert.equal(rep.industryDomain, expectedDomain);
+    assert.equal(rep.screenLevel, expectedLevel);
+  }
+});
+
+
