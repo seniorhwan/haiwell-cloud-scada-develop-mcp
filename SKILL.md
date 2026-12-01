@@ -11,10 +11,16 @@ transports:
 
 ## Endpoints (Headless — Zero UI)
 - `GET /` — Machine-readable JSON server discovery
-- `POST /mcp` — MCP 2025-03-26 Streamable HTTP (JSON-RPC 2.0)
+- `POST /mcp` — MCP 2025-03-26 Streamable HTTP (JSON-RPC 2.0; defaults to ultra-cheap `profile=gateway` with 3 meta-tools ~1K tokens; supports `?profile=gateway|core|hmi|plc|iiot|all`)
 - `npx tsx src/mcp/stdio.ts` — Local stdio MCP subprocess transport
-- `POST /api/rpc` — Direct single or sequential batch tool invocation (supports `?profile=core|hmi|iiot|plc|all`)
+- `POST /api/rpc` — Direct single or sequential batch tool invocation (supports `?profile=gateway|core|hmi|plc|iiot|all`)
+- `GET /api/artifacts` | `GET /api/artifacts/:artifactId` — Content-addressed spilled artifact downloads & line-sliced pagination
 - `GET /llms.txt` | `GET /openapi.json` | `GET /api/manifest` | `GET /api/skills/{vscode|antigravity|claude-code|codex}`
+
+## Ultra-Low-Token Gateway Workflow (Default)
+- Use `haiwell_discover` to search all 75 tools by keyword/domain or lazily hydrate schemas for exact tool names.
+- Use `haiwell_call` for single calls with optional dot-path `fields` projection (large `.hwExport` XML, SVGs, scripts, and catalogs spill to compact `haiwell://artifact/<id>` receipts by default; pass `inline: true` when raw text is required).
+- Use `haiwell_execute` (`mode: "pipeline"` JSON DAG with `$steps.<id>.data.<path>`, or `mode: "code"` sandboxed async JS using `haiwell.search/schema/call()`) to complete multi-step factory workflows in a single turn.
 
 ## Mandatory Safety & Reliability Protocol
 1. **Checkpoint before bulk edits**: call `haiwell_project_snapshot_rollback` (`CREATE`) before multi-step mutations; use `ROLLBACK` if audit fails.

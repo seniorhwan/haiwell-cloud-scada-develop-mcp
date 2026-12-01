@@ -9,7 +9,8 @@ import 'dotenv/config';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createHaiwellMcpServer } from './createMcpServer';
 import { HAIWELL_PROMPTS, HAIWELL_RESOURCES } from './resourcesAndPrompts';
-import { getToolsForProfile, normalizeAgentArgs, resolveToolProfile } from './toolRegistry';
+import { GATEWAY_TOOL_NAMES } from './gatewayEngine';
+import { getToolsForProfile, HAIWELL_TOOLS, normalizeAgentArgs, resolveToolProfile } from './toolRegistry';
 import { defaultProjectStore } from './projectStore';
 
 async function main() {
@@ -31,8 +32,12 @@ async function main() {
     };
   }
 
+  const toolSummary =
+    profile === 'gateway'
+      ? `${GATEWAY_TOOL_NAMES.length} gateway meta-tools over ${HAIWELL_TOOLS.length} Haiwell tools`
+      : `${getToolsForProfile(profile).length} tools`;
   console.error(
-    `[haiwell-cloud-scada-mcp] stdio transport ready (profile=${profile}, ${getToolsForProfile(profile).length} tools, ${HAIWELL_RESOURCES.length} resources, ${HAIWELL_PROMPTS.length} prompts)`
+    `[haiwell-cloud-scada-mcp] stdio transport ready (profile=${profile}, ${toolSummary}, ${HAIWELL_RESOURCES.length} resources, ${HAIWELL_PROMPTS.length} prompts)`
   );
 }
 

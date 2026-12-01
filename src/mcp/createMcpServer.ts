@@ -1,10 +1,18 @@
 /**
- * Shared @modelcontextprotocol/sdk McpServer factory binding all Haiwell tools,
- * static resources, dynamic ResourceTemplates, and workflow prompts.
+ * Shared @modelcontextprotocol/sdk McpServer factory binding:
+ * - Default ultra-cheap `gateway` profile (3 progressive-disclosure meta-tools:
+ *   haiwell_discover, haiwell_call, haiwell_execute — ~950 tokens total on wire!)
+ * - Optional direct profiles (`core`, `hmi`, `plc`, `iiot`, `all`) with pruned
+ *   deterministic schemas, zero repeated outputSchema bloat, and automatic
+ *   artifact spillover for multi-KB outputs.
+ * - Static resources, dynamic project/screen ResourceTemplates, and the new
+ *   `haiwell://artifact/{artifactId}` ResourceTemplate for lossless artifact reading.
  */
 
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { defaultArtifactStore, shapeToolResultForMcp, type ArtifactStore } from './artifactStore';
+import { GATEWAY_TOOL_SPECS, invokeGatewayTool } from './gatewayEngine';
 import { defaultProjectStore, type HaiwellProjectStore } from './projectStore';
 import { SERVER_VERSION } from './version';
 import {
@@ -20,27 +28,21 @@ import {
   type ToolProfile,
 } from './toolRegistry';
 
-const TOOL_OUTPUT_ENVELOPE_SCHEMA = {
-  ok: z.boolean(),
-  tool: z.string(),
-  domain: z.string().optional(),
-  safetyTier: z.string().optional(),
-  executionMs: z.number(),
-  idempotentReplay: z.boolean().optional(),
-  data: z.unknown().optional(),
-  error: z
-    .object({
-      code: z.string(),
-      message: z.string(),
-      issues: z.unknown().optional(),
-      remediationHint: z.string().optional(),
-    })
-    .optional(),
-};
+const GATEWAY_INSTRUCTIONS =
+  'Haiwell Cloud SCADA 3.50.x headless MCP gateway (75 industrial tools across 15 domains). ' +
+  'Use haiwell_discover(query/domain/names) to search tools & hydrate schemas on demand; ' +
+  'haiwell_call(tool,args) for one-off calls; haiwell_execute(mode="pipeline"|"code") to batch multi-step workflows in 1 turn without intermediate token bloat. ' +
+  'Large artifacts (.hwExport XML, SVGs, scripts) spill to haiwell://artifact/<id> receipts by default (pass inline:true to include raw text). ' +
+  'Physical PLC writes and hardware HMI deploys always require out-of-band human approval.';
+
+const DIRECT_INSTRUCTIONS =
+  'Headless Haiwell Cloud SCADA 3.50.x MCP server. Validate PLC addresses/IEC 61131-3 logic, run HMI design/spatial audits & FAT before export. ' +
+  'Large outputs spill to haiwell://artifact/<id> receipts by default (pass inline:true to include full content).';
 
 export function createHaiwellMcpServer(
   store: HaiwellProjectStore = defaultProjectStore,
-  profile: ToolProfile = 'all'
+  profile: ToolProfile = 'gateway',
+  artifactStore: ArtifactStore = defaultArtifactStore
 ): McpServer {
   const server = new McpServer(
     {
@@ -53,40 +55,78 @@ export function createHaiwellMcpServer(
         resources: {},
         prompts: {},
       },
-      instructions:
-        'Headless industrial automation MCP server covering all 22 Haiwell Cloud Scada 3.50.x (.hwdev) Project Browser nodes. Snapshot before bulk edits, validate multi-vendor PLC addresses and word-spans, dry-run physical control writes, validate IEC 61131-3 logic, build HMI screens via haiwell_hmi_template_instantiate / haiwell_hmi_pid_compile / haiwell_hmi_screen_generate, run haiwell_hmi_design_audit (autoFix=true) and haiwell_hmi_spatial_verify to guarantee zero invisible text, zero clipping, and zero collisions, inspect clean SVG via haiwell_hmi_screen_render_svg, test E-Stop via haiwell_simulation_step, and verify deploymentReady=true via haiwell_project_audit_safety before haiwell_project_export_hwexport or haiwell_desktop_deploy_hwexport.',
+      instructions: profile === 'gateway' ? GATEWAY_INSTRUCTIONS : DIRECT_INSTRUCTIONS,
     }
   );
 
-  // Register Haiwell Cloud SCADA tools (scoped by profile to control agent context budgets)
-  for (const tool of getToolsForProfile(profile)) {
-    server.registerTool(
-      tool.name,
-      {
-        title: tool.haiwellFeature,
-        description: `[${tool.domain} | ${tool.safetyTier}] ${tool.description}`,
-        inputSchema: {
-          ...tool.inputSchema.shape,
-          idempotencyKey: z.string().max(128).optional(),
-          expectedRevision: z.number().int().min(0).optional(),
+  if (profile === 'gateway') {
+    // Ultra-cheap 3-tool progressive-disclosure + Code Mode / Pipeline gateway (~950 tokens total!)
+    for (const spec of GATEWAY_TOOL_SPECS) {
+      server.registerTool(
+        spec.name,
+        {
+          title: spec.title,
+          description: spec.description,
+          inputSchema: spec.inputShape,
+          annotations: spec.annotations,
         },
-        outputSchema: TOOL_OUTPUT_ENVELOPE_SCHEMA,
-        annotations: getToolAnnotations(tool),
-      },
-      async (args: Record<string, unknown>) => {
-        const result = await invokeHaiwellTool(tool.name, args, store);
-        return {
-          isError: !result.ok,
-          structuredContent: result,
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(result),
-            },
-          ],
-        };
-      }
-    );
+        async (args: Record<string, unknown>) => {
+          const result = await invokeGatewayTool(spec.name, args, store, artifactStore);
+          return {
+            isError: !result.ok,
+            structuredContent: result,
+            content: [
+              {
+                type: 'text' as const,
+                text: JSON.stringify(result),
+              },
+            ],
+          };
+        }
+      );
+    }
+  } else {
+    // Direct profile (core|hmi|plc|iiot|all) sorted deterministically for prompt-cache stability,
+    // without repeated outputSchema bloat, and with automatic artifact spillover on responses.
+    const sortedTools = [...getToolsForProfile(profile)].sort((a, b) => a.name.localeCompare(b.name));
+    for (const tool of sortedTools) {
+      const inputSchemaShape: Record<string, z.ZodTypeAny> = {
+        ...tool.inputSchema.shape,
+        ...(tool.safetyTier !== 'read'
+          ? {
+              idempotencyKey: z.string().max(128).optional(),
+              expectedRevision: z.number().int().min(0).optional(),
+            }
+          : {}),
+        inline: z.boolean().optional(),
+      };
+      server.registerTool(
+        tool.name,
+        {
+          title: tool.haiwellFeature,
+          description: `[${tool.domain}|${tool.safetyTier}] ${tool.description}`,
+          inputSchema: inputSchemaShape,
+          annotations: getToolAnnotations(tool),
+        },
+        async (args: Record<string, unknown>) => {
+          const inline = args?.inline === true;
+          const cleanArgs: Record<string, unknown> = { ...(args ?? {}) };
+          delete cleanArgs.inline;
+          const raw = await invokeHaiwellTool(tool.name, cleanArgs, store);
+          const { result } = shapeToolResultForMcp(raw, { inline, artifactStore });
+          return {
+            isError: !result.ok,
+            structuredContent: result,
+            content: [
+              {
+                type: 'text' as const,
+                text: JSON.stringify(result),
+              },
+            ],
+          };
+        }
+      );
+    }
   }
 
   // Register static MCP resources
@@ -99,7 +139,7 @@ export function createHaiwellMcpServer(
         mimeType: resource.mimeType,
       },
       async () => {
-        const payload = readHaiwellResource(resource.uri, store);
+        const payload = readHaiwellResource(resource.uri, store, artifactStore);
         return {
           contents: [
             {
@@ -113,7 +153,7 @@ export function createHaiwellMcpServer(
     );
   }
 
-  // Register dynamic MCP ResourceTemplates so ANY agent-created project/screen is readable!
+  // Register dynamic MCP ResourceTemplates so ANY agent-created project/screen/artifact is readable!
   server.registerResource(
     'Dynamic Project Artifact',
     new ResourceTemplate('haiwell://project/{projectId}/{section}', {
@@ -131,7 +171,7 @@ export function createHaiwellMcpServer(
       description: 'Read summary, tree, opcua-nodeset2, safety-audit, export-bundle, or tags-csv for any projectId.',
     },
     async (uri) => {
-      const payload = readHaiwellResource(uri.href, store);
+      const payload = readHaiwellResource(uri.href, store, artifactStore);
       return {
         contents: [{ uri: uri.href, mimeType: payload.mimeType, text: payload.text }],
       };
@@ -157,7 +197,47 @@ export function createHaiwellMcpServer(
       mimeType: 'image/svg+xml',
     },
     async (uri) => {
-      const payload = readHaiwellResource(uri.href, store);
+      const payload = readHaiwellResource(uri.href, store, artifactStore);
+      return {
+        contents: [{ uri: uri.href, mimeType: payload.mimeType, text: payload.text }],
+      };
+    }
+  );
+
+  // Register dynamic Spilled Artifact ResourceTemplates (full and line-sliced)
+  server.registerResource(
+    'Spilled Tool Artifact',
+    new ResourceTemplate('haiwell://artifact/{artifactId}', {
+      list: async () => ({
+        resources: artifactStore.list().map((a) => ({
+          uri: `haiwell://artifact/${a.artifactId}`,
+          name: a.fileName ?? `${a.sourceTool}:${a.fieldName}`,
+          mimeType: a.mimeType,
+        })),
+      }),
+    }),
+    {
+      description: 'Read full lossless content of any spilled tool artifact (.hwExport XML, SVG, scripts, catalogs).',
+    },
+    async (uri) => {
+      const payload = readHaiwellResource(uri.href, store, artifactStore);
+      return {
+        contents: [{ uri: uri.href, mimeType: payload.mimeType, text: payload.text }],
+      };
+    }
+  );
+
+  server.registerResource(
+    'Spilled Tool Artifact Slice',
+    new ResourceTemplate('haiwell://artifact/{artifactId}/lines/{startLine}/{endLine}', {
+      list: undefined,
+    }),
+    {
+      description: 'Read paginated line-sliced JSON chunk of any spilled tool artifact.',
+      mimeType: 'application/json',
+    },
+    async (uri) => {
+      const payload = readHaiwellResource(uri.href, store, artifactStore);
       return {
         contents: [{ uri: uri.href, mimeType: payload.mimeType, text: payload.text }],
       };

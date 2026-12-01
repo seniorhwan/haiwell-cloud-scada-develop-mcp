@@ -2480,8 +2480,10 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
       safetyClass: z.enum(['SIL0', 'SIL1', 'SIL2', 'SIL3']).optional(),
       dataType: z.enum(['BOOL', 'INT16', 'UINT16', 'INT32', 'UINT32', 'FLOAT32', 'FLOAT64', 'STRING', 'BCD16', 'BCD32']).optional(),
       compact: z.boolean().default(true),
+      limit: z.number().int().min(1).max(500).optional(),
+      offset: z.number().int().min(0).optional(),
     }),
-    sampleInput: { projectId: DEFAULT_PROJECT_ID, compact: true },
+    sampleInput: { projectId: DEFAULT_PROJECT_ID, compact: true, limit: 50 },
     handler: (input, store) => {
       const project = store.getProject(input.projectId);
       const filtered = Object.values(project.tags).filter((t) => {
@@ -2492,10 +2494,24 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
         if (input.dataType && t.dataType !== input.dataType) return false;
         return true;
       });
+      const offset = input.offset ?? 0;
+      const sliced = input.limit !== undefined ? filtered.slice(offset, offset + input.limit) : filtered.slice(offset);
+      const hasMore = offset + sliced.length < filtered.length;
       return {
-        count: filtered.length,
+        count: sliced.length,
+        totalCount: filtered.length,
+        ...(input.limit !== undefined || offset > 0
+          ? {
+              pagination: {
+                offset,
+                limit: input.limit ?? filtered.length,
+                hasMore,
+                nextOffset: hasMore ? offset + sliced.length : null,
+              },
+            }
+          : {}),
         tags: input.compact
-          ? filtered.map((t) => ({
+          ? sliced.map((t) => ({
               name: t.name,
               address: t.address ?? t.scope,
               type: t.dataType,
@@ -2505,7 +2521,7 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
               safety: t.safetyClass,
               interlock: t.requiresInterlock,
             }))
-          : filtered,
+          : sliced,
       };
     },
   }),
@@ -3160,22 +3176,53 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
       category: z
         .enum(['ALL', 'DISPLAY', 'CONTROL', 'PID_EQUIPMENT', 'CHART_HISTORIAN', 'ALARM_RECIPE', 'NAVIGATION'])
         .default('ALL'),
+      compact: z.boolean().default(false),
+      limit: z.number().int().min(1).max(100).optional(),
+      offset: z.number().int().min(0).optional(),
     }),
-    sampleInput: { category: 'PID_EQUIPMENT' },
+    sampleInput: { category: 'PID_EQUIPMENT', compact: true, limit: 10 },
     handler: (input) => {
       const styled = getToolboxComponentsWithStyle();
-      const items =
+      const filtered =
         input.category === 'ALL'
           ? styled
           : styled.filter((c) => c.category === input.category);
+      const offset = input.offset ?? 0;
+      const page = input.limit !== undefined ? filtered.slice(offset, offset + input.limit) : filtered.slice(offset);
+      const hasMore = offset + page.length < filtered.length;
+      const components = input.compact
+        ? page.map((c) => ({
+            type: c.type,
+            category: c.category,
+            haiwellToolboxName: c.haiwellToolboxName,
+            defaultSize: c.defaultSize,
+            minSize: c.minSize,
+            allowedTagTypes: c.allowedTagTypes,
+          }))
+        : page;
       return {
-        count: items.length,
+        count: components.length,
+        totalCount: filtered.length,
+        ...(input.limit !== undefined || offset > 0
+          ? {
+              pagination: {
+                offset,
+                limit: input.limit ?? filtered.length,
+                hasMore,
+                nextOffset: hasMore ? offset + page.length : null,
+              },
+            }
+          : {}),
         gridSnapPx: 8,
         minTouchPx: 48,
         graphicsLibraryPanelTitle: 'Graphics library',
-        graphicsLibraryCategories: HAIWELL_GRAPHICS_LIBRARY_CATALOG,
-        graphicsLibraryMetadata: HAIWELL_GRAPHICS_LIBRARY_METADATA,
-        components: items,
+        ...(input.compact
+          ? { graphicsLibraryCategoryNames: Object.keys(HAIWELL_GRAPHICS_LIBRARY_CATALOG) }
+          : {
+              graphicsLibraryCategories: HAIWELL_GRAPHICS_LIBRARY_CATALOG,
+              graphicsLibraryMetadata: HAIWELL_GRAPHICS_LIBRARY_METADATA,
+            }),
+        components,
       };
     },
   }),
@@ -6686,7 +6733,7 @@ export function getToolAnnotations(tool: HaiwellToolDefinition): McpToolAnnotati
   };
 }
 
-export type ToolProfile = 'all' | 'core' | 'hmi' | 'plc' | 'iiot';
+export type ToolProfile = 'gateway' | 'all' | 'core' | 'hmi' | 'plc' | 'iiot';
 
 const CORE_PROFILE_TOOLS = new Set([
   'haiwell_project_create',
@@ -6717,39 +6764,63 @@ const CORE_PROFILE_TOOLS = new Set([
   'haiwell_fat_suite_run',
 ]);
 
-const PROFILE_DOMAINS: Record<Exclude<ToolProfile, 'all' | 'core'>, Set<HaiwellDomain>> = {
+const PROFILE_DOMAINS: Record<Exclude<ToolProfile, 'gateway' | 'all' | 'core'>, Set<HaiwellDomain>> = {
   hmi: new Set(['project', 'tags', 'hmi', 'trends', 'recipes']),
   plc: new Set(['project', 'devices', 'tags', 'iec61131', 'scripts', 'simulation']),
   iiot: new Set(['project', 'tags', 'mqtt', 'opcua', 'datalink', 'alarms', 'security', 'operations']),
 };
 
-export function resolveToolProfile(raw?: string): ToolProfile {
-  const norm = (raw ?? 'all').trim().toLowerCase();
-  if (norm === 'core' || norm === 'hmi' || norm === 'plc' || norm === 'iiot') return norm;
-  return 'all';
+export function resolveToolProfile(raw?: string, fallback: ToolProfile = 'gateway'): ToolProfile {
+  const norm = (raw ?? '').trim().toLowerCase();
+  if (!norm) return fallback;
+  if (norm === 'gateway' || norm === 'compact') return 'gateway';
+  if (norm === 'all' || norm === 'core' || norm === 'hmi' || norm === 'plc' || norm === 'iiot') return norm;
+  return fallback;
 }
 
 export function getToolsForProfile(profile: ToolProfile = 'all'): HaiwellToolDefinition[] {
-  if (profile === 'all') return HAIWELL_TOOLS;
+  if (profile === 'all' || profile === 'gateway') return HAIWELL_TOOLS;
   if (profile === 'core') return HAIWELL_TOOLS.filter((t) => CORE_PROFILE_TOOLS.has(t.name));
   const domains = PROFILE_DOMAINS[profile];
   return HAIWELL_TOOLS.filter((t) => domains.has(t.domain));
 }
 
+/**
+ * Strips redundant JSON Schema boilerplate ($schema, additionalProperties:false,
+ * Number.MIN_SAFE_INTEGER/MAX_SAFE_INTEGER bounds from Zod v4 z.toJSONSchema)
+ * and sorts keys deterministically to cut token overhead ~30% and maximize
+ * Anthropic/OpenAI/Gemini prefix prompt-cache hit rates.
+ */
+export function pruneJsonSchemaForTokens(node: unknown): Record<string, unknown> {
+  const prune = (val: unknown): unknown => {
+    if (val === null || val === undefined || typeof val !== 'object') return val;
+    if (Array.isArray(val)) return val.map(prune);
+    const rec = val as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(rec).sort()) {
+      const v = rec[key];
+      if (v === undefined) continue;
+      if (key === '$schema') continue;
+      if (key === 'additionalProperties' && v === false) continue;
+      if (key === 'minimum' && v === Number.MIN_SAFE_INTEGER) continue;
+      if (key === 'maximum' && v === Number.MAX_SAFE_INTEGER) continue;
+      if (key === 'description' && v === '') continue;
+      out[key] = prune(v);
+    }
+    return out;
+  };
+  return prune(node) as Record<string, unknown>;
+}
+
 export function serializeToolCatalog(profile: ToolProfile = 'all') {
-  return getToolsForProfile(profile).map((tool) => {
-    const schema = z.toJSONSchema(tool.inputSchema) as Record<string, unknown>;
+  const sorted = [...getToolsForProfile(profile)].sort((a, b) => a.name.localeCompare(b.name));
+  return sorted.map((tool) => {
+    const schema = pruneJsonSchemaForTokens(z.toJSONSchema(tool.inputSchema) as Record<string, unknown>);
     if (tool.safetyTier !== 'read' && schema && typeof schema.properties === 'object' && schema.properties !== null) {
       schema.properties = {
         ...(schema.properties as Record<string, unknown>),
-        idempotencyKey: {
-          type: 'string',
-          description: 'Optional client-supplied idempotency key for safe retries.',
-        },
-        expectedRevision: {
-          type: 'integer',
-          description: 'Optional optimistic concurrency guard matching project.revision.',
-        },
+        expectedRevision: { type: 'integer' },
+        idempotencyKey: { type: 'string' },
       };
     }
     return {

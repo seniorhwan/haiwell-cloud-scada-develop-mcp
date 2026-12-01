@@ -470,9 +470,9 @@ test('Audit #8: Host injection blocked, /api/manifest redacts projects when auth
     assert.equal(authManifest.projectsRedacted, undefined);
     assert.ok(Array.isArray(authManifest.projects));
 
-    // Repeated POST /mcp requests exercise pooled McpServer reuse cleanly
+    // Repeated POST /mcp?profile=all requests exercise pooled McpServer reuse cleanly
     for (let i = 1; i <= 3; i++) {
-      const mcpRes = await fetch(`${base}/mcp`, {
+      const mcpRes = await fetch(`${base}/mcp?profile=all`, {
         method: 'POST',
         headers: {
           Authorization: 'Bearer secret-audit-token-123',
@@ -486,9 +486,9 @@ test('Audit #8: Host injection blocked, /api/manifest redacts projects when auth
           params: {},
         }),
       });
-      assert.equal(mcpRes.status, 200, `POST /mcp iteration ${i} should succeed (got ${mcpRes.status})`);
+      assert.equal(mcpRes.status, 200, `POST /mcp?profile=all iteration ${i} should succeed (got ${mcpRes.status})`);
       const body = (await mcpRes.json()) as { result?: { tools?: unknown[] } };
-      assert.ok((body.result?.tools?.length ?? 0) >= 60, 'Should list all 61 MCP tools');
+      assert.ok((body.result?.tools?.length ?? 0) >= 60, 'Should list all direct MCP tools');
     }
 
     // Client configs emit absolute stdio.ts path and cwd

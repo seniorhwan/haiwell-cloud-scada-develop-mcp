@@ -1020,9 +1020,15 @@ test('9. Live headless HTTP & MCP Streamable HTTP wire protocol handles 120+ mal
     assert.match(rootRes.headers.get('content-type') ?? '', /application\/json/i);
     const rootBody = await rootRes.text();
     assert.ok(!/<html|<!doctype/i.test(rootBody), 'Root endpoint must NEVER serve HTML/UI');
-    const rootJson = JSON.parse(rootBody) as { mode: string; counts: { tools: number; domains: number } };
+    const rootJson = JSON.parse(rootBody) as {
+      mode: string;
+      profile: string;
+      counts: { tools: number; totalToolsAllProfiles: number; domains: number };
+    };
     assert.equal(rootJson.mode, 'headless-machine-readable-only');
-    assert.equal(rootJson.counts.tools, HAIWELL_TOOLS.length);
+    assert.equal(rootJson.profile, 'gateway');
+    assert.equal(rootJson.counts.tools, 3);
+    assert.equal(rootJson.counts.totalToolsAllProfiles, HAIWELL_TOOLS.length);
     assert.equal(rootJson.counts.domains, 15);
     mark(5);
 
@@ -1078,7 +1084,7 @@ test('9. Live headless HTTP & MCP Streamable HTTP wire protocol handles 120+ mal
 
     // 9F: Full MCP lifecycle without Accept: text/event-stream header (minimal agent client compatibility!)
     const mcpPost = async (payload: unknown) => {
-      const r = await fetch(`${baseUrl}/mcp`, {
+      const r = await fetch(`${baseUrl}/mcp?profile=all`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -1101,7 +1107,7 @@ test('9. Live headless HTTP & MCP Streamable HTTP wire protocol handles 120+ mal
 
     const templatesList = await mcpPost({ jsonrpc: '2.0', id: 3, method: 'resources/templates/list', params: {} });
     const templates = (templatesList.body.result as { resourceTemplates: unknown[] }).resourceTemplates;
-    assert.equal(templates.length, 2);
+    assert.equal(templates.length, 4);
 
     // Create a brand new project via MCP tools/call AND read its dynamic ResourceTemplate URI!
     const created = await mcpPost({

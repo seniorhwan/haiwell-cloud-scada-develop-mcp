@@ -42,6 +42,13 @@ import {
   resolveToolProfile,
   serializeToolCatalog,
 } from './src/mcp/toolRegistry';
+import { defaultArtifactStore, type ArtifactStore } from './src/mcp/artifactStore';
+import {
+  GATEWAY_TOOL_NAMES,
+  invokeGatewayTool,
+  isGatewayToolName,
+  serializeGatewayCatalog,
+} from './src/mcp/gatewayEngine';
 import { defaultHumanApprovalGate, type HumanApprovalGate } from './src/mcp/humanApprovalGate';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -71,6 +78,7 @@ export interface ServerSecurityOptions {
   allowedOrigins?: string[];
   rateLimitPerMin?: number;
   approvalGate?: HumanApprovalGate;
+  artifactStore?: ArtifactStore;
 }
 
 function timingSafeBearerMatch(headerVal: string | undefined, expectedToken: string): boolean {
@@ -101,6 +109,7 @@ export function createApp(
   const approvalAdminToken =
     securityOpts.approvalAdminToken ?? process.env.HAIWELL_APPROVAL_ADMIN_TOKEN?.trim() ?? '';
   const approvalGate = securityOpts.approvalGate ?? defaultHumanApprovalGate;
+  const artifactStore = securityOpts.artifactStore ?? defaultArtifactStore;
   const allowedOrigins = (
     securityOpts.allowedOrigins ??
     (process.env.HAIWELL_MCP_ALLOWED_ORIGINS
@@ -110,7 +119,7 @@ export function createApp(
   const rateLimitPerMin =
     securityOpts.rateLimitPerMin ?? Number(process.env.HAIWELL_MCP_RATE_LIMIT_PER_MIN ?? 600);
 
-  // Bounded idle McpServer pool per profile to avoid rebuilding 61 Zod tool schemas on every HTTP request
+  // Bounded idle McpServer pool per profile to avoid rebuilding tool schemas on every HTTP request
   const mcpServerPool = new Map<string, McpServer[]>();
   const MAX_POOL_PER_PROFILE = 8;
   const borrowMcpServer = (profile: ReturnType<typeof resolveToolProfile>): McpServer => {
@@ -118,7 +127,7 @@ export function createApp(
     if (bucket && bucket.length > 0) {
       return bucket.pop()!;
     }
-    return createHaiwellMcpServer(store, profile);
+    return createHaiwellMcpServer(store, profile, artifactStore);
   };
   const releaseMcpServer = async (
     profile: ReturnType<typeof resolveToolProfile>,
@@ -183,8 +192,15 @@ export function createApp(
 
     const normPath = normalizeHttpPath(req.path);
     const isApprovalRoute = normPath === '/api/approvals' || normPath.startsWith('/api/approvals/');
-    if (isApprovalRoute) {
-      // Never allow wildcard CORS on human approval endpoints (including OPTIONS preflight)
+    const requiresAuth =
+      normPath === '/mcp' ||
+      normPath === '/api/rpc' ||
+      normPath.startsWith('/api/projects/') ||
+      normPath === '/api/artifacts' ||
+      normPath.startsWith('/api/artifacts/');
+    const blockWildcardCors = isApprovalRoute || (Boolean(authToken) && requiresAuth);
+    if (blockWildcardCors) {
+      // Never allow wildcard CORS on approval endpoints or authenticated routes
       if (origin && allowedOrigins.length > 0 && !allowedOrigins.includes('*') && allowedOrigins.includes(origin)) {
         res.setHeader('Access-Control-Allow-Origin', req.headers.origin!);
         res.setHeader('Vary', 'Origin');
@@ -197,15 +213,16 @@ export function createApp(
       'Access-Control-Allow-Headers',
       'Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Authorization, X-Request-Id, X-Human-Operator-Confirm'
     );
-    res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, Mcp-Protocol-Version, X-Execution-Time-Ms, X-Request-Id, Retry-After');
+    res.setHeader(
+      'Access-Control-Expose-Headers',
+      'Mcp-Session-Id, Mcp-Protocol-Version, X-Execution-Time-Ms, X-Request-Id, Retry-After, X-Artifact-Sha256'
+    );
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
     }
 
-    // Enforce Bearer auth on execution/export/approval endpoints when configured
-    const requiresAuth =
-      normPath === '/mcp' || normPath === '/api/rpc' || normPath.startsWith('/api/projects/');
+    // Enforce Bearer auth on execution/export/artifact/approval endpoints when configured
     if (isApprovalRoute) {
       const effectiveAdminToken = approvalAdminToken || authToken;
       if (effectiveAdminToken && !timingSafeBearerMatch(req.headers.authorization, effectiveAdminToken)) {
@@ -302,20 +319,29 @@ export function createApp(
     });
   });
 
+  const computeProfileHash = (profile: ReturnType<typeof resolveToolProfile>): string => {
+    if (profile === 'gateway') {
+      return crypto.createHash('sha256').update(JSON.stringify(serializeGatewayCatalog())).digest('hex');
+    }
+    return computeToolCatalogHash(profile);
+  };
+
   // =========================================================================
   // 0. ROOT DISCOVERY — 100% HEADLESS JSON (ZERO UI / ZERO HTML)
   // =========================================================================
   app.get('/', (req, res) => {
     const baseUrl = getBaseUrl(req);
-    const profile = resolveToolProfile(typeof req.query.profile === 'string' ? req.query.profile : undefined);
+    const profile = resolveToolProfile(
+      typeof req.query.profile === 'string' ? req.query.profile : process.env.HAIWELL_MCP_PROFILE
+    );
     res.json({
       service: 'haiwell-cloud-scada-mcp',
       version: SERVER_VERSION,
       mode: 'headless-machine-readable-only',
       protocol: 'MCP 2025-03-26',
       profile,
-      catalogSha256: computeToolCatalogHash(profile),
-      availableProfiles: ['all', 'core', 'hmi', 'plc', 'iiot'],
+      catalogSha256: computeProfileHash(profile),
+      availableProfiles: ['gateway', 'core', 'hmi', 'plc', 'iiot', 'all'],
       security: {
         bearerAuthEnabled: Boolean(authToken),
         originAllowlistEnabled: allowedOrigins.length > 0,
@@ -323,15 +349,18 @@ export function createApp(
         toolAnnotations: true,
         structuredContent: true,
         idempotencyAndOptimisticLocking: true,
+        tokenOptimizedGatewayDefault: true,
+        artifactSpilloverEnabled: true,
       },
       transports: {
         streamableHttp: `POST ${baseUrl}/mcp`,
-        scopedProfiles: `POST ${baseUrl}/mcp?profile=core|hmi|plc|iiot|all`,
+        scopedProfiles: `POST ${baseUrl}/mcp?profile=gateway|core|hmi|plc|iiot|all`,
         stdio: 'npx tsx src/mcp/stdio.ts',
       },
       endpoints: {
         mcp: `${baseUrl}/mcp`,
         rpc: `${baseUrl}/api/rpc`,
+        artifacts: `${baseUrl}/api/artifacts`,
         manifest: `${baseUrl}/api/manifest`,
         openapi: `${baseUrl}/openapi.json`,
         llmsTxt: `${baseUrl}/llms.txt`,
@@ -347,7 +376,7 @@ export function createApp(
       },
       counts: {
         domains: HAIWELL_CAPABILITY_MATRIX.length,
-        tools: getToolsForProfile(profile).length,
+        tools: profile === 'gateway' ? GATEWAY_TOOL_NAMES.length : getToolsForProfile(profile).length,
         totalToolsAllProfiles: HAIWELL_TOOLS.length,
         staticResources: HAIWELL_RESOURCES.length,
         resourceTemplates: HAIWELL_RESOURCE_TEMPLATES.length,
@@ -487,19 +516,22 @@ export function createApp(
 
   app.get('/api/manifest', (req, res) => {
     const baseUrl = getBaseUrl(req);
-    const profile = resolveToolProfile(typeof req.query.profile === 'string' ? req.query.profile : undefined);
-    const tools = serializeToolCatalog(profile);
+    const profile = resolveToolProfile(
+      typeof req.query.profile === 'string' ? req.query.profile : process.env.HAIWELL_MCP_PROFILE
+    );
+    const tools = profile === 'gateway' ? serializeGatewayCatalog() : serializeToolCatalog(profile);
     const isAuthenticated = !authToken || timingSafeBearerMatch(req.headers.authorization, authToken);
     res.json({
       schemaVersion: SERVER_VERSION,
       profile,
-      catalogSha256: computeToolCatalogHash(profile),
+      catalogSha256: computeProfileHash(profile),
       server: {
         name: 'haiwell-cloud-scada-mcp',
         version: SERVER_VERSION,
         mode: 'headless',
         mcpEndpoint: `${baseUrl}/mcp`,
         rpcEndpoint: `${baseUrl}/api/rpc`,
+        artifactsEndpoint: `${baseUrl}/api/artifacts`,
         stdioCommand: 'npx tsx src/mcp/stdio.ts',
         transports: ['streamable-http', 'stdio'],
       },
@@ -537,9 +569,20 @@ export function createApp(
       typeof req.query.profile === 'string' ? req.query.profile : process.env.HAIWELL_MCP_PROFILE
     );
     const allowedProfileTools =
-      profile === 'all' ? null : new Set(getToolsForProfile(profile).map((t) => t.name));
+      profile === 'all' || profile === 'gateway'
+        ? null
+        : new Set(getToolsForProfile(profile).map((t) => t.name));
 
     const invokeScoped = async (toolName: string, toolArgs: unknown) => {
+      if (isGatewayToolName(toolName)) {
+        const normalized = normalizeAgentArgs(toolArgs);
+        return invokeGatewayTool(
+          toolName,
+          normalized && typeof normalized === 'object' ? (normalized as Record<string, unknown>) : {},
+          store,
+          artifactStore
+        );
+      }
       if (allowedProfileTools && !allowedProfileTools.has(toolName)) {
         return {
           ok: false,
@@ -590,6 +633,69 @@ export function createApp(
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : 'Project not found' });
     }
+  });
+
+  // =========================================================================
+  // 2B. CONTENT-ADDRESSED ARTIFACT STORE (Spilled .hwExport / SVG / Scripts)
+  // =========================================================================
+  app.get('/api/artifacts', (_req, res) => {
+    res.json({
+      ok: true,
+      stats: artifactStore.stats(),
+      artifacts: artifactStore.list(),
+    });
+  });
+
+  app.get('/api/artifacts/:artifactId', (req, res) => {
+    const artifactId = String(req.params.artifactId ?? '').trim();
+    if (!/^[a-z0-9_-]{4,64}$/i.test(artifactId)) {
+      res.status(400).json({
+        ok: false,
+        error: { code: 'INVALID_ARTIFACT_ID', message: 'Artifact ID must match /^[a-z0-9_-]{4,64}$/i.' },
+      });
+      return;
+    }
+
+    const hasSlice =
+      req.query.startLine !== undefined || req.query.endLine !== undefined || req.query.maxChars !== undefined;
+    if (hasSlice) {
+      const startLine = req.query.startLine !== undefined ? Number(req.query.startLine) : undefined;
+      const endLine = req.query.endLine !== undefined ? Number(req.query.endLine) : undefined;
+      const maxChars = req.query.maxChars !== undefined ? Number(req.query.maxChars) : undefined;
+      const slice = artifactStore.readSlice(artifactId, {
+        startLine: Number.isFinite(startLine) ? startLine : undefined,
+        endLine: Number.isFinite(endLine) ? endLine : undefined,
+        maxChars: Number.isFinite(maxChars) ? maxChars : undefined,
+      });
+      if (!slice) {
+        res.status(404).json({
+          ok: false,
+          error: { code: 'ARTIFACT_NOT_FOUND', message: `Artifact "${artifactId}" not found or expired.` },
+        });
+        return;
+      }
+      res.setHeader('X-Artifact-Sha256', slice.sha256);
+      res.json({ ok: true, ...slice });
+      return;
+    }
+
+    const item = artifactStore.get(artifactId);
+    if (!item) {
+      res.status(404).json({
+        ok: false,
+        error: { code: 'ARTIFACT_NOT_FOUND', message: `Artifact "${artifactId}" not found or expired.` },
+      });
+      return;
+    }
+
+    const safeFileName = (item.fileName ?? `${item.artifactId}.txt`)
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .replace(/\.{2,}/g, '_');
+    res.setHeader('Content-Type', item.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Artifact-Sha256', item.sha256);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFileName}"`);
+    res.send(item.content);
   });
 
   // =========================================================================
@@ -751,6 +857,23 @@ export function createApp(
             summary: 'Export complete Haiwell Cloud SCADA project artifact bundle',
             parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string' } }],
             responses: { '200': { description: 'Export bundle JSON' } },
+          },
+        },
+        '/api/artifacts': {
+          get: {
+            summary: 'List content-addressed spilled tool artifacts (.hwExport XML, SVGs, desktop scripts, catalogs)',
+            responses: { '200': { description: 'Artifact metadata list and store stats' } },
+          },
+        },
+        '/api/artifacts/{artifactId}': {
+          get: {
+            summary: 'Download full raw artifact or line-sliced JSON (?startLine=1&endLine=200)',
+            parameters: [
+              { name: 'artifactId', in: 'path', required: true, schema: { type: 'string' } },
+              { name: 'startLine', in: 'query', required: false, schema: { type: 'integer' } },
+              { name: 'endLine', in: 'query', required: false, schema: { type: 'integer' } },
+            ],
+            responses: { '200': { description: 'Raw artifact or paginated JSON slice' }, '404': { description: 'Artifact not found or expired' } },
           },
         },
       },

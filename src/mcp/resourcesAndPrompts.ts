@@ -10,6 +10,7 @@ import { renderHmiEngineeringPlaybookMarkdown } from './hmiDomainKnowledge';
 import { renderScreenToSvg } from './hmiGenerator';
 import { generateOpcUaNodeSet2Xml } from './protocolAdapters';
 import { buildProjectExportBundle, HAIWELL_TOOLS, runProjectSafetyAudit } from './toolRegistry';
+import { defaultArtifactStore, type ArtifactStore } from './artifactStore';
 import { SERVER_VERSION } from './version';
 import type { HaiwellProjectStore } from './projectStore';
 
@@ -263,9 +264,25 @@ export const HAIWELL_RESOURCE_TEMPLATES = [
     mimeType: 'image/svg+xml',
     description: 'Render deterministic SVG vector blueprint for any screenId inside any projectId.',
   },
+  {
+    uriTemplate: 'haiwell://artifact/{artifactId}',
+    name: 'Spilled Tool Artifact',
+    mimeType: 'text/plain',
+    description: 'Read full lossless content of any spilled tool artifact (.hwExport XML, SVG, scripts, catalogs).',
+  },
+  {
+    uriTemplate: 'haiwell://artifact/{artifactId}/lines/{startLine}/{endLine}',
+    name: 'Spilled Tool Artifact Slice',
+    mimeType: 'application/json',
+    description: 'Read paginated line-sliced JSON chunk of any spilled tool artifact.',
+  },
 ] as const;
 
-export function readHaiwellResource(uri: string, store: HaiwellProjectStore): { mimeType: string; text: string } {
+export function readHaiwellResource(
+  uri: string,
+  store: HaiwellProjectStore,
+  artifactStore: ArtifactStore = defaultArtifactStore
+): { mimeType: string; text: string } {
   if (uri === 'haiwell://capabilities/manifest') {
     return { mimeType: 'application/json', text: JSON.stringify(HAIWELL_CAPABILITY_MATRIX, null, 2) };
   }
@@ -305,6 +322,44 @@ export function readHaiwellResource(uri: string, store: HaiwellProjectStore): { 
   }
   if (uri === 'haiwell://skills/agent-skill-md') {
     return { mimeType: 'text/markdown', text: generateAgentSkillMarkdown('http://localhost:3000/mcp') };
+  }
+
+  const artifactLinesMatch = /^haiwell:\/\/artifact\/([a-z0-9_-]+)\/lines\/(\d+)\/(\d+)$/i.exec(uri);
+  if (artifactLinesMatch) {
+    const [, artifactId, startStr, endStr] = artifactLinesMatch;
+    const slice = artifactStore.readSlice(artifactId, {
+      startLine: Number(startStr),
+      endLine: Number(endStr),
+    });
+    if (!slice) {
+      throw new Error(`Artifact "${artifactId}" not found or expired.`);
+    }
+    return { mimeType: 'application/json', text: JSON.stringify(slice) };
+  }
+
+  const artifactMatch = /^haiwell:\/\/artifact\/([a-z0-9_-]+)(?:\?([^#]*))?$/i.exec(uri);
+  if (artifactMatch) {
+    const [, artifactId, rawQuery] = artifactMatch;
+    if (rawQuery) {
+      const qs = new URLSearchParams(rawQuery);
+      const startLine = qs.has('startLine') ? Number(qs.get('startLine')) : undefined;
+      const endLine = qs.has('endLine') ? Number(qs.get('endLine')) : undefined;
+      const maxChars = qs.has('maxChars') ? Number(qs.get('maxChars')) : undefined;
+      const slice = artifactStore.readSlice(artifactId, {
+        startLine: Number.isFinite(startLine) ? startLine : undefined,
+        endLine: Number.isFinite(endLine) ? endLine : undefined,
+        maxChars: Number.isFinite(maxChars) ? maxChars : undefined,
+      });
+      if (!slice) {
+        throw new Error(`Artifact "${artifactId}" not found or expired.`);
+      }
+      return { mimeType: 'application/json', text: JSON.stringify(slice) };
+    }
+    const item = artifactStore.get(artifactId);
+    if (!item) {
+      throw new Error(`Artifact "${artifactId}" not found or expired.`);
+    }
+    return { mimeType: item.mimeType, text: item.content };
   }
 
   const screenSvgMatch = /^haiwell:\/\/project\/([a-z0-9_-]+)\/screen\/([a-z0-9_-]+)\/svg$/i.exec(uri);
@@ -520,6 +575,13 @@ transports: [streamable-http, stdio]
 
 # Haiwell Cloud SCADA Develop — Headless MCP Agent Skill (v${SERVER_VERSION})
 
+## Token-Optimized Gateway Default (3 Meta-Tools, ~1K Tokens Upfront)
+- By default (\`profile=gateway\`), \`POST /mcp\` exposes **3 progressive-disclosure meta-tools** over all ${HAIWELL_TOOLS.length} domain tools:
+  1. \`haiwell_discover\` — search by keyword/domain, list all 15 domains, or lazily hydrate \`compact\`/\`schema\` definitions for exact tool names.
+  2. \`haiwell_call\` — invoke one tool with optional dot-path \`fields\` projection. Heavy artifacts (\`.hwExport\` XML, SVGs, desktop scripts, large catalogs) spill to compact SHA-256 receipts (\`haiwell://artifact/<id>\` & \`GET /api/artifacts/<id>\`) unless \`inline: true\`.
+  3. \`haiwell_execute\` — batch multi-step workflows in 1 turn via \`mode: "pipeline"\` (JSON DAG with \`$steps.<id>.data.<path>\`) or \`mode: "code"\` (sandboxed async JS using \`haiwell.search/schema/call()\`).
+- Direct profiles remain available via \`?profile=core|hmi|plc|iiot|all\` or \`HAIWELL_MCP_PROFILE\`.
+
 ## Mandatory Safety & Reliability Protocol
 1. **Snapshot before bulk edits**: call \`haiwell_project_snapshot_rollback\` (\`CREATE\`) before mutating tags, logic, or screens; roll back immediately if audit fails.
 2. **Validate multi-vendor PLC addresses**: call \`haiwell_device_validate_address\` with the device protocol and \`addressOffset\` (Haiwell, Modbus, Siemens S7, Mitsubishi MC, Omron FINS, Allen-Bradley EIP, BACnet) before creating tags. Never overlap 32-bit/64-bit multi-word register spans.
@@ -617,9 +679,10 @@ export function generateLlmsTxt(baseUrl: string): string {
 
 ## Endpoints
 - Server Discovery JSON: GET ${clean}/
-- MCP Streamable HTTP (JSON-RPC 2.0): POST ${clean}/mcp
+- MCP Streamable HTTP (JSON-RPC 2.0, default profile=gateway): POST ${clean}/mcp (?profile=gateway|core|hmi|plc|iiot|all)
 - Local MCP stdio: npx tsx src/mcp/stdio.ts
 - Direct Batch Tool RPC: POST ${clean}/api/rpc
+- Spilled Artifact Store: GET ${clean}/api/artifacts & GET ${clean}/api/artifacts/:artifactId
 - Machine-Readable Manifest: GET ${clean}/api/manifest
 - OpenAPI 3.1 Specification: GET ${clean}/openapi.json
 - Agent SKILL.md: GET ${clean}/api/skills/skill.md
