@@ -54,12 +54,29 @@ export function buildProjectFromHwdevSnapshot(
     name: d.name || `Device_${idx + 1}`,
     protocol: d.protocol ?? 'MODBUS_TCP',
     transport: d.transport ?? 'TCP',
-    host: d.host,
-    port: d.port ?? (d.transport === 'TCP' ? 502 : undefined),
+    ...(d.transport === 'RTU'
+      ? {
+          serialPort: d.serialPort ?? 'COM2',
+          baudRate: d.baudRate ?? 9600,
+          dataBits: d.dataBits ?? 8,
+          stopBits: d.stopBits ?? 1,
+          parity: d.parity ?? 'NONE',
+        }
+      : {
+          host: d.host,
+          port: d.port ?? (d.transport === 'TCP' ? 502 : undefined),
+        }),
     stationId: Number.isFinite(d.stationId) ? d.stationId : 1,
-    pollIntervalMs: 250,
-    timeoutMs: 1500,
-    retryCount: 3,
+    pollIntervalMs: d.pollIntervalMs ?? d.normalSpeedMs ?? 300,
+    timeoutMs: d.timeoutMs ?? 1500,
+    retryCount: d.retryCount ?? 3,
+    initErrorCount: d.initErrorCount,
+    intervalOfCommMs: d.intervalOfCommMs,
+    tryIntervalMs: d.tryIntervalMs,
+    highSpeedMs: d.highSpeedMs,
+    normalSpeedMs: d.normalSpeedMs,
+    lowSpeedMs: d.lowSpeedMs,
+    blockLength: d.blockLength,
     byteOrder: d.byteOrder ?? 'CDAB',
     enabled: true,
   }));
@@ -115,6 +132,7 @@ export function buildProjectFromHwdevSnapshot(
     backgroundColor: '#F1F5F9',
     autoScaleMobile: true,
     autoScaleWeb: true,
+    ...(w.alwaysCache !== undefined ? { alwaysCache: w.alwaysCache } : {}),
     widgets: [],
     pipes: [],
     createdAt: now,
@@ -173,6 +191,7 @@ export function buildProjectFromHwdevSnapshot(
     networkProjectEnabled: true,
     networkProjectPort: 8888,
     startupScreenId: startupScreen?.id,
+    ...(snapshot.winCache !== undefined ? { winCache: snapshot.winCache } : {}),
     hwdevFileName: path.basename(snapshot.hwdevPath) || `${projectId}.hwdev`,
     createdAt: now,
     updatedAt: now,
@@ -297,10 +316,33 @@ export function computeSemanticHwdevDiff(
       });
     } else {
       const diffs: string[] = [];
-      if ((existing.host ?? '') !== (d.host ?? '')) diffs.push(`host ${existing.host ?? 'none'} -> ${d.host ?? 'none'}`);
-      if ((existing.port ?? 502) !== (d.port ?? 502)) diffs.push(`port ${existing.port ?? 502} -> ${d.port ?? 502}`);
+      if (existing.transport !== d.transport) diffs.push(`transport ${existing.transport} -> ${d.transport}`);
+      if (d.transport === 'RTU') {
+        if ((existing.serialPort ?? '') !== (d.serialPort ?? '')) diffs.push(`serialPort ${existing.serialPort ?? 'none'} -> ${d.serialPort ?? 'none'}`);
+        if (existing.baudRate !== undefined && d.baudRate !== undefined && existing.baudRate !== d.baudRate) {
+          diffs.push(`baudRate ${existing.baudRate} -> ${d.baudRate}`);
+        }
+      } else {
+        if ((existing.host ?? '') !== (d.host ?? '')) diffs.push(`host ${existing.host ?? 'none'} -> ${d.host ?? 'none'}`);
+        if ((existing.port ?? 502) !== (d.port ?? 502)) diffs.push(`port ${existing.port ?? 502} -> ${d.port ?? 502}`);
+      }
       if (existing.stationId !== d.stationId) diffs.push(`stationId ${existing.stationId} -> ${d.stationId}`);
       if (existing.protocol !== d.protocol) diffs.push(`protocol ${existing.protocol} -> ${d.protocol}`);
+      if (d.timeoutMs !== undefined && existing.timeoutMs !== undefined && existing.timeoutMs !== d.timeoutMs) {
+        diffs.push(`timeoutMs ${existing.timeoutMs} -> ${d.timeoutMs}`);
+      }
+      if (d.initErrorCount !== undefined && existing.initErrorCount !== undefined && existing.initErrorCount !== d.initErrorCount) {
+        diffs.push(`initErrorCount ${existing.initErrorCount} -> ${d.initErrorCount}`);
+      }
+      if (d.intervalOfCommMs !== undefined && existing.intervalOfCommMs !== undefined && existing.intervalOfCommMs !== d.intervalOfCommMs) {
+        diffs.push(`intervalOfCommMs ${existing.intervalOfCommMs} -> ${d.intervalOfCommMs}`);
+      }
+      if (d.tryIntervalMs !== undefined && existing.tryIntervalMs !== undefined && existing.tryIntervalMs !== d.tryIntervalMs) {
+        diffs.push(`tryIntervalMs ${existing.tryIntervalMs} -> ${d.tryIntervalMs}`);
+      }
+      if (d.highSpeedMs !== undefined && existing.highSpeedMs !== undefined && existing.highSpeedMs !== d.highSpeedMs) {
+        diffs.push(`highSpeedMs ${existing.highSpeedMs} -> ${d.highSpeedMs}`);
+      }
       if (diffs.length > 0) {
         items.push({
           entityType: 'device',

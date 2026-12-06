@@ -666,6 +666,29 @@ export function runProjectSafetyAudit(project: HaiwellProject) {
     }
   }
 
+  // 1a. HMI Screen Cache & Association Caching Checks (AlwaysCache <= 30, WinCache)
+  if (project.winCache === false && project.screens.length > 1) {
+    findings.push({
+      code: 'AUD-SCREEN-CACHE',
+      severity: 'HIGH',
+      domain: 'hmi',
+      target: project.id,
+      message: `Project "${project.name}" has ${project.screens.length} screens with winCache=false, disabling Haiwell frame-association caching across screen switches.`,
+      remediation: 'Enable project.WinCache=1 (winCache: true) and mark primary screens with AlwaysCache=1.',
+    });
+  }
+  const alwaysCachedCount = project.screens.filter((s) => s.alwaysCache === true).length;
+  if (alwaysCachedCount > 30) {
+    findings.push({
+      code: 'AUD-SCREEN-CACHE',
+      severity: 'HIGH',
+      domain: 'hmi',
+      target: project.id,
+      message: `${alwaysCachedCount} HMI screens request AlwaysCache=1, exceeding Haiwell's 30-window AlwaysCache limit.`,
+      remediation: 'Restrict AlwaysCache=1 to at most 30 frequently accessed displays.',
+    });
+  }
+
   // 1b. RS-485 RTU Daisy-Chain Bus Framing & Slave ID Uniqueness Check
   const rtuByPort = new Map<string, typeof project.devices>();
   for (const dev of project.devices) {
@@ -705,6 +728,48 @@ export function runProjectSafetyAudit(project: HaiwellProject) {
           message: `Serial framing mismatch on ${port}: "${d.name}" (${d.baudRate}-${d.dataBits}-${d.parity}-${d.stopBits}) differs from "${ref.name}" (${ref.baudRate}-${ref.dataBits}-${ref.parity}-${ref.stopBits}).`,
           remediation: 'Unify baudRate, dataBits, parity, and stopBits across all slaves sharing an RS-485 bus.',
         });
+      }
+      if (d.initErrorCount !== undefined && d.initErrorCount <= 1) {
+        findings.push({
+          code: 'AUD-RS485-CLEAR-DATA-RISK',
+          severity: 'HIGH',
+          domain: 'devices',
+          target: `${port}:${d.id}`,
+          message: `Device "${d.name}" on ${port} has initErrorCount=${d.initErrorCount}. Haiwell CDevice::ClearData() wipes all non-STRING PLC tags to 0 on a single transient timeout/screen-switch abort.`,
+          remediation: 'Set initErrorCount >= 5 so transient RS-485 retries do not zero live HMI counters.',
+        });
+      }
+      if (devs.length > 1) {
+        if (d.intervalOfCommMs === 0) {
+          findings.push({
+            code: 'AUD-RS485-BUS-CONTENTION',
+            severity: 'HIGH',
+            domain: 'devices',
+            target: `${port}:${d.id}`,
+            message: `Multi-slave bus ${port} (${devs.length} devices) has intervalOfCommMs=0 on "${d.name}", risking RS-485 turnaround collisions.`,
+            remediation: 'Set intervalOfCommMs >= 20 ms (> 3.5 char times) between Modbus RTU frames.',
+          });
+        }
+        if ((d.baudRate ?? 9600) <= 19200 && d.timeoutMs < 300) {
+          findings.push({
+            code: 'AUD-RS485-BUS-CONTENTION',
+            severity: 'HIGH',
+            domain: 'devices',
+            target: `${port}:${d.id}`,
+            message: `Multi-slave bus ${port} at ${d.baudRate ?? 9600} bps has tight timeoutMs=${d.timeoutMs} ms on "${d.name}".`,
+            remediation: 'Raise timeoutMs to >= 500 ms for multi-register RTU reads on shared slow serial buses.',
+          });
+        }
+        if ((d.baudRate ?? 9600) <= 9600 && d.highSpeedMs !== undefined && d.highSpeedMs < 100) {
+          findings.push({
+            code: 'AUD-RS485-BUS-CONTENTION',
+            severity: 'HIGH',
+            domain: 'devices',
+            target: `${port}:${d.id}`,
+            message: `Multi-slave 9600 bps bus ${port} has highSpeedMs=${d.highSpeedMs} ms on "${d.name}", saturating fast-queue polling during screen switches.`,
+            remediation: 'Increase highSpeedMs to >= 100 ms (and tryIntervalMs <= 1000 ms for faster recovery).',
+          });
+        }
       }
     }
   }
@@ -2024,6 +2089,9 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
       normalSpeedMs: z.number().int().min(20).max(60000).optional(),
       highSpeedMs: z.number().int().min(10).max(60000).optional(),
       lowSpeedMs: z.number().int().min(50).max(300000).optional(),
+      initErrorCount: z.number().int().min(1).max(50).optional(),
+      intervalOfCommMs: z.number().int().min(0).max(5000).optional(),
+      tryIntervalMs: z.number().int().min(100).max(60000).optional(),
       batchWriteSupported: z.boolean().optional(),
     }),
     sampleInput: {
@@ -2089,6 +2157,9 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
         normalSpeedMs: input.normalSpeedMs,
         highSpeedMs: input.highSpeedMs,
         lowSpeedMs: input.lowSpeedMs,
+        initErrorCount: input.initErrorCount,
+        intervalOfCommMs: input.intervalOfCommMs,
+        tryIntervalMs: input.tryIntervalMs,
         batchWriteSupported: input.batchWriteSupported,
         enabled: true,
       };
@@ -5867,6 +5938,20 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
         .optional(),
       replaceExistingVariableGroups: z.boolean().default(true),
       startupWindowId: z.number().int().min(1).max(9999).optional(),
+      winCache: z.boolean().optional(),
+      alwaysCacheWindowIds: z.array(z.number().int().min(1).max(99999)).optional(),
+      deviceCommTuning: z
+        .object({
+          deviceNames: z.array(z.string().min(1)).optional(),
+          timeoutMs: z.number().int().min(50).max(30000).optional(),
+          initErrorCount: z.number().int().min(1).max(50).optional(),
+          intervalOfCommMs: z.number().int().min(0).max(5000).optional(),
+          highSpeedMs: z.number().int().min(10).max(60000).optional(),
+          tryIntervalMs: z.number().int().min(100).max(60000).optional(),
+        })
+        .optional(),
+      markUncompiledOnChange: z.boolean().default(true),
+      abortIfScadaDevelopRunning: z.boolean().default(true),
       deployMode: z.enum(['auto', 'headless', 'watcher_or_bat']).default('auto'),
       createBackup: z.boolean().default(true),
       dryRun: z.boolean().default(false),
@@ -5911,6 +5996,11 @@ export const HAIWELL_TOOLS: HaiwellToolDefinition[] = [
         upsertTasks: input.upsertTasks,
         replaceExistingVariableGroups: input.replaceExistingVariableGroups,
         startupWindowId: input.startupWindowId,
+        winCache: input.winCache,
+        alwaysCacheWindowIds: input.alwaysCacheWindowIds,
+        deviceCommTuning: input.deviceCommTuning,
+        markUncompiledOnChange: input.markUncompiledOnChange,
+        abortIfScadaDevelopRunning: input.abortIfScadaDevelopRunning,
         deployMode: input.deployMode,
         createBackup: input.createBackup,
         dryRun: input.dryRun,

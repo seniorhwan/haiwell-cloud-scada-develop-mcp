@@ -1064,6 +1064,15 @@ export interface HeadlessTaskUpsert {
   memo?: string;
 }
 
+export interface HeadlessDeviceCommTuning {
+  deviceNames?: string[];
+  timeoutMs?: number;
+  initErrorCount?: number;
+  intervalOfCommMs?: number;
+  highSpeedMs?: number;
+  tryIntervalMs?: number;
+}
+
 export interface HeadlessHwExportDeployOptions {
   hwdevPath: string;
   hwExportPath: string;
@@ -1073,6 +1082,11 @@ export interface HeadlessHwExportDeployOptions {
   upsertTasks?: HeadlessTaskUpsert[];
   replaceExistingVariableGroups?: boolean;
   startupWindowId?: number;
+  winCache?: boolean;
+  alwaysCacheWindowIds?: number[];
+  deviceCommTuning?: HeadlessDeviceCommTuning;
+  markUncompiledOnChange?: boolean;
+  abortIfScadaDevelopRunning?: boolean;
   createBackup?: boolean;
   timeoutMs?: number;
 }
@@ -1098,6 +1112,10 @@ export interface HeadlessHwExportDeployResult {
   importedTasks: string[];
   upsertedTasks: string[];
   alwaysCollectUpdated: string[];
+  deviceCommTuned?: string[];
+  alwaysCacheUpdated?: number[];
+  winCacheUpdated?: boolean | null;
+  markedUncompiled?: boolean;
   startupWindowId: number | null;
   importedEventsCount: number;
   activeGuiWarning: string | null;
@@ -1168,6 +1186,20 @@ export function buildHeadlessHwExportDeployScript(options: HeadlessHwExportDeplo
     })),
     replaceExistingVariableGroups: options.replaceExistingVariableGroups !== false,
     startupWindowId: options.startupWindowId ?? 0,
+    winCache: options.winCache === undefined ? -1 : options.winCache ? 1 : 0,
+    alwaysCacheWindowIds: (options.alwaysCacheWindowIds ?? []).filter((n) => Number.isFinite(n)),
+    deviceCommTuning: options.deviceCommTuning
+      ? {
+          deviceNames: (options.deviceCommTuning.deviceNames ?? []).filter((s) => s.trim().length > 0),
+          timeoutMs: options.deviceCommTuning.timeoutMs ?? -1,
+          initErrorCount: options.deviceCommTuning.initErrorCount ?? -1,
+          intervalOfCommMs: options.deviceCommTuning.intervalOfCommMs ?? -1,
+          highSpeedMs: options.deviceCommTuning.highSpeedMs ?? -1,
+          tryIntervalMs: options.deviceCommTuning.tryIntervalMs ?? -1,
+        }
+      : null,
+    markUncompiledOnChange: options.markUncompiledOnChange !== false,
+    abortIfScadaDevelopRunning: options.abortIfScadaDevelopRunning !== false,
     createBackup: options.createBackup !== false,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
@@ -1180,6 +1212,18 @@ export function buildHeadlessHwExportDeployScript(options: HeadlessHwExportDeplo
     `if ($null -ne $cfg.deleteWindowPrefixes) { $deletePrefixes = [string[]]@($cfg.deleteWindowPrefixes) }`,
     `$alwaysCollectPatterns = [string[]]@()`,
     `if ($null -ne $cfg.enableAlwaysCollectFullNames) { $alwaysCollectPatterns = [string[]]@($cfg.enableAlwaysCollectFullNames) }`,
+    `$alwaysCacheWinIds = [int[]]@()`,
+    `if ($null -ne $cfg.alwaysCacheWindowIds) { $alwaysCacheWinIds = [int[]]@($cfg.alwaysCacheWindowIds) }`,
+    `$tuneDeviceNames = [string[]]@()`,
+    `$tuneTimeout = -1; $tuneInitErr = -1; $tuneInterFrame = -1; $tuneHighMs = -1; $tuneTryMs = -1`,
+    `if ($null -ne $cfg.deviceCommTuning) {`,
+    `  if ($null -ne $cfg.deviceCommTuning.deviceNames) { $tuneDeviceNames = [string[]]@($cfg.deviceCommTuning.deviceNames) }`,
+    `  if ($null -ne $cfg.deviceCommTuning.timeoutMs) { $tuneTimeout = [int]$cfg.deviceCommTuning.timeoutMs }`,
+    `  if ($null -ne $cfg.deviceCommTuning.initErrorCount) { $tuneInitErr = [int]$cfg.deviceCommTuning.initErrorCount }`,
+    `  if ($null -ne $cfg.deviceCommTuning.intervalOfCommMs) { $tuneInterFrame = [int]$cfg.deviceCommTuning.intervalOfCommMs }`,
+    `  if ($null -ne $cfg.deviceCommTuning.highSpeedMs) { $tuneHighMs = [int]$cfg.deviceCommTuning.highSpeedMs }`,
+    `  if ($null -ne $cfg.deviceCommTuning.tryIntervalMs) { $tuneTryMs = [int]$cfg.deviceCommTuning.tryIntervalMs }`,
+    `}`,
     `$upsertTaskNames = [string[]]@()`,
     `$upsertTaskScripts = [string[]]@()`,
     `$upsertTaskMemos = [string[]]@()`,
@@ -1223,6 +1267,10 @@ export function buildHeadlessHwExportDeployScript(options: HeadlessHwExportDeplo
     `    public List<string> importedTasks { get; set; }`,
     `    public List<string> upsertedTasks { get; set; }`,
     `    public List<string> alwaysCollectUpdated { get; set; }`,
+    `    public List<string> deviceCommTuned { get; set; }`,
+    `    public List<int> alwaysCacheUpdated { get; set; }`,
+    `    public bool? winCacheUpdated { get; set; }`,
+    `    public bool markedUncompiled { get; set; }`,
     `    public int startupWindowId { get; set; }`,
     `    public int importedEventsCount { get; set; }`,
     `    public string activeGuiWarning { get; set; }`,
@@ -1294,7 +1342,7 @@ export function buildHeadlessHwExportDeployScript(options: HeadlessHwExportDeplo
     `        return false;`,
     `    }`,
     ``,
-    `    public static HwHeadlessDeployOutcome Run(string installDir, string hwdevPath, string hwExportPath, string[] deletePrefixes, string[] alwaysCollectPatterns, string[] upsertTaskNames, string[] upsertTaskScripts, string[] upsertTaskMemos, bool replaceExistingVariableGroups, int startupWindowNumber, bool createBackup) {`,
+    `    public static HwHeadlessDeployOutcome Run(string installDir, string hwdevPath, string hwExportPath, string[] deletePrefixes, string[] alwaysCollectPatterns, string[] upsertTaskNames, string[] upsertTaskScripts, string[] upsertTaskMemos, bool replaceExistingVariableGroups, int startupWindowNumber, int winCacheFlag, int[] alwaysCacheWinIds, string[] tuneDeviceNames, int tuneTimeout, int tuneInitErr, int tuneInterFrame, int tuneHighMs, int tuneTryMs, bool markUncompiledOnChange, bool abortIfScadaDevelopRunning, bool createBackup) {`,
     `        var outcome = new HwHeadlessDeployOutcome {`,
     `            ok = false,`,
     `            projectName = "",`,
@@ -1309,6 +1357,10 @@ export function buildHeadlessHwExportDeployScript(options: HeadlessHwExportDeplo
     `            importedTasks = new List<string>(),`,
     `            upsertedTasks = new List<string>(),`,
     `            alwaysCollectUpdated = new List<string>(),`,
+    `            deviceCommTuned = new List<string>(),`,
+    `            alwaysCacheUpdated = new List<int>(),`,
+    `            winCacheUpdated = null,`,
+    `            markedUncompiled = false,`,
     `            startupWindowId = 0,`,
     `            importedEventsCount = 0,`,
     `            activeGuiWarning = null,`,
@@ -1326,6 +1378,17 @@ export function buildHeadlessHwExportDeployScript(options: HeadlessHwExportDeplo
     `        if (!File.Exists(hwExportPath)) {`,
     `            outcome.error = "HWEXPORT_NOT_FOUND: Compiled .hwExport file not found at " + hwExportPath;`,
     `            return outcome;`,
+    `        }`,
+    `        if (abortIfScadaDevelopRunning) {`,
+    `            try {`,
+    `                var runningIde = Process.GetProcessesByName("Scada.Develop");`,
+    `                if (runningIde != null && runningIde.Length > 0) {`,
+    `                    var pids = new List<string>();`,
+    `                    foreach (var proc in runningIde) pids.Add(proc.Id.ToString());`,
+    `                    outcome.error = "SCADA_DEVELOP_RUNNING: Close Haiwell Cloud SCADA Develop (PID " + string.Join(", ", pids.ToArray()) + ") before modifying '" + hwdevPath + "', or pass abortIfScadaDevelopRunning=false.";`,
+    `                    return outcome;`,
+    `                }`,
+    `            } catch {}`,
     `        }`,
     ``,
     `        string backupPath = hwdevPath + ".bak";`,
@@ -1620,6 +1683,55 @@ export function buildHeadlessHwExportDeployScript(options: HeadlessHwExportDeplo
     `                outcome.startupWindowId = curStartId;`,
     `            } catch {}`,
     ``,
+    `            if (winCacheFlag >= 0) {`,
+    `                try {`,
+    `                    E("UPDATE project SET WinCache = " + (winCacheFlag > 0 ? 1 : 0));`,
+    `                    outcome.winCacheUpdated = (winCacheFlag > 0);`,
+    `                } catch {}`,
+    `            }`,
+    ``,
+    `            if (alwaysCacheWinIds != null && alwaysCacheWinIds.Length > 0) {`,
+    `                foreach (int widTarget in alwaysCacheWinIds) {`,
+    `                    try {`,
+    `                        int affected = E("UPDATE window SET AlwaysCache = 1 WHERE HwSys = 0 AND WindowID = " + widTarget);`,
+    `                        if (affected > 0) outcome.alwaysCacheUpdated.Add(widTarget);`,
+    `                    } catch {}`,
+    `                }`,
+    `            }`,
+    ``,
+    `            if (tuneTimeout >= 0 || tuneInitErr >= 0 || tuneInterFrame >= 0 || tuneHighMs >= 0 || tuneTryMs >= 0) {`,
+    `                var sets = new List<string>();`,
+    `                if (tuneTimeout >= 0) sets.Add("Timeout = " + tuneTimeout);`,
+    `                if (tuneInitErr >= 0) sets.Add("InitErrorCount = " + tuneInitErr);`,
+    `                if (tuneInterFrame >= 0) sets.Add("IntervalOfComm = " + tuneInterFrame);`,
+    `                if (tuneHighMs >= 0) sets.Add("Interval_H = " + tuneHighMs);`,
+    `                if (tuneTryMs >= 0) sets.Add("TryIntervalSecond = " + tuneTryMs);`,
+    `                if (sets.Count > 0) {`,
+    `                    var targetDevNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);`,
+    `                    if (tuneDeviceNames != null) {`,
+    `                        foreach (var dn in tuneDeviceNames) {`,
+    `                            string trimmed = (dn ?? "").Trim();`,
+    `                            if (trimmed.Length > 0) targetDevNames.Add(trimmed);`,
+    `                        }`,
+    `                    }`,
+    `                    foreach (DataRow dr in Q("SELECT ID, Name FROM device WHERE HwSys = 0").Rows) {`,
+    `                        int did = Convert.ToInt32(dr["ID"]);`,
+    `                        string dName = Convert.ToString(dr["Name"] ?? "");`,
+    `                        if (targetDevNames.Count == 0 || targetDevNames.Contains(dName)) {`,
+    `                            E("UPDATE device SET " + string.Join(", ", sets.ToArray()) + " WHERE ID = " + did);`,
+    `                            outcome.deviceCommTuned.Add(dName + " (ID=" + did + ")");`,
+    `                        }`,
+    `                    }`,
+    `                }`,
+    `            }`,
+    ``,
+    `            if (markUncompiledOnChange && (outcome.deletedWindows.Count > 0 || outcome.importedWindows.Count > 0 || outcome.upsertedTasks.Count > 0 || outcome.alwaysCollectUpdated.Count > 0 || outcome.deviceCommTuned.Count > 0 || outcome.alwaysCacheUpdated.Count > 0 || outcome.winCacheUpdated != null)) {`,
+    `                try {`,
+    `                    E("UPDATE project SET IsCompiled = 0");`,
+    `                    outcome.markedUncompiled = true;`,
+    `                } catch {}`,
+    `            }`,
+    ``,
     `            outcome.ok = true;`,
     `        } catch (Exception ex) {`,
     `            Exception root = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;`,
@@ -1647,7 +1759,7 @@ export function buildHeadlessHwExportDeployScript(options: HeadlessHwExportDeplo
     `}`,
     `'@ -ReferencedAssemblies System.Windows.Forms, System.Data, System.Xml`,
     ``,
-    `$res = [HwHeadlessDeployer]::Run($cfg.installDir, $cfg.hwdevPath, $cfg.hwExportPath, $deletePrefixes, $alwaysCollectPatterns, $upsertTaskNames, $upsertTaskScripts, $upsertTaskMemos, [bool]$cfg.replaceExistingVariableGroups, [int]$cfg.startupWindowId, [bool]$cfg.createBackup)`,
+    `$res = [HwHeadlessDeployer]::Run($cfg.installDir, $cfg.hwdevPath, $cfg.hwExportPath, $deletePrefixes, $alwaysCollectPatterns, $upsertTaskNames, $upsertTaskScripts, $upsertTaskMemos, [bool]$cfg.replaceExistingVariableGroups, [int]$cfg.startupWindowId, [int]$cfg.winCache, $alwaysCacheWinIds, $tuneDeviceNames, $tuneTimeout, $tuneInitErr, $tuneInterFrame, $tuneHighMs, $tuneTryMs, [bool]$cfg.markUncompiledOnChange, [bool]$cfg.abortIfScadaDevelopRunning, [bool]$cfg.createBackup)`,
     `Write-Output ("__HW_HEADLESS_RESULT__:" + ($res | ConvertTo-Json -Depth 6 -Compress))`,
     `if (-not $res.ok) { exit 1 }`,
   ].join('\n');
@@ -1725,6 +1837,10 @@ export async function deployHwExportHeadless(
         importedTasks: Array.isArray(parsed.importedTasks) ? parsed.importedTasks.map(String) : [],
         upsertedTasks: Array.isArray(parsed.upsertedTasks) ? parsed.upsertedTasks.map(String) : [],
         alwaysCollectUpdated: Array.isArray(parsed.alwaysCollectUpdated) ? parsed.alwaysCollectUpdated.map(String) : [],
+        deviceCommTuned: Array.isArray(parsed.deviceCommTuned) ? parsed.deviceCommTuned.map(String) : [],
+        alwaysCacheUpdated: Array.isArray(parsed.alwaysCacheUpdated) ? parsed.alwaysCacheUpdated.map(Number) : [],
+        winCacheUpdated: parsed.winCacheUpdated === undefined ? null : parsed.winCacheUpdated === null ? null : Boolean(parsed.winCacheUpdated),
+        markedUncompiled: Boolean(parsed.markedUncompiled),
         startupWindowId: typeof parsed.startupWindowId === 'number' && parsed.startupWindowId > 0 ? parsed.startupWindowId : null,
         importedEventsCount: Number(parsed.importedEventsCount ?? 0),
         activeGuiWarning: parsed.activeGuiWarning ? String(parsed.activeGuiWarning) : null,
@@ -1808,6 +1924,11 @@ export interface DeployHwExportOptions {
   upsertTasks?: HeadlessTaskUpsert[];
   replaceExistingVariableGroups?: boolean;
   startupWindowId?: number;
+  winCache?: boolean;
+  alwaysCacheWindowIds?: number[];
+  deviceCommTuning?: HeadlessDeviceCommTuning;
+  markUncompiledOnChange?: boolean;
+  abortIfScadaDevelopRunning?: boolean;
   deployMode?: 'auto' | 'headless' | 'watcher_or_bat';
   createBackup?: boolean;
   dryRun?: boolean;
@@ -1828,6 +1949,11 @@ export async function deployHwExportToDesktop(options: DeployHwExportOptions) {
     upsertTasks: options.upsertTasks,
     replaceExistingVariableGroups: options.replaceExistingVariableGroups,
     startupWindowId: options.startupWindowId,
+    winCache: options.winCache,
+    alwaysCacheWindowIds: options.alwaysCacheWindowIds,
+    deviceCommTuning: options.deviceCommTuning,
+    markUncompiledOnChange: options.markUncompiledOnChange,
+    abortIfScadaDevelopRunning: options.abortIfScadaDevelopRunning,
     createBackup: options.createBackup,
   });
   const deployScript = buildHwExportImportScript({
@@ -1872,6 +1998,11 @@ export async function deployHwExportToDesktop(options: DeployHwExportOptions) {
         upsertTasks: options.upsertTasks,
         replaceExistingVariableGroups: options.replaceExistingVariableGroups,
         startupWindowId: options.startupWindowId,
+        winCache: options.winCache,
+        alwaysCacheWindowIds: options.alwaysCacheWindowIds,
+        deviceCommTuning: options.deviceCommTuning,
+        markUncompiledOnChange: options.markUncompiledOnChange,
+        abortIfScadaDevelopRunning: options.abortIfScadaDevelopRunning,
         createBackup: options.createBackup,
         timeoutMs: Math.max(options.waitTimeoutMs ?? 45_000, 30_000),
       });
@@ -1892,6 +2023,10 @@ export async function deployHwExportToDesktop(options: DeployHwExportOptions) {
           importedTasks: headlessResult.importedTasks,
           upsertedTasks: headlessResult.upsertedTasks,
           alwaysCollectUpdated: headlessResult.alwaysCollectUpdated,
+          deviceCommTuned: headlessResult.deviceCommTuned,
+          alwaysCacheUpdated: headlessResult.alwaysCacheUpdated,
+          winCacheUpdated: headlessResult.winCacheUpdated,
+          markedUncompiled: headlessResult.markedUncompiled,
           startupWindowId: headlessResult.startupWindowId,
           importedEventsCount: headlessResult.importedEventsCount,
           activeGuiWarning: headlessResult.activeGuiWarning,
@@ -2050,10 +2185,10 @@ export function buildHeadlessHwdevInspectScript(options: HeadlessHwdevInspectOpt
     ``,
     `public sealed class HwColSchema { public string name { get; set; } public string type { get; set; } public bool pk { get; set; } }`,
     `public sealed class HwTblSchema { public string tableName { get; set; } public List<HwColSchema> columns { get; set; } public int rowCount { get; set; } }`,
-    `public sealed class HwDevRow { public string id { get; set; } public string name { get; set; } public string protocol { get; set; } public string transport { get; set; } public string host { get; set; } public int port { get; set; } public int stationId { get; set; } }`,
+    `public sealed class HwDevRow { public string id { get; set; } public string name { get; set; } public string protocol { get; set; } public string transport { get; set; } public string host { get; set; } public int port { get; set; } public string serialPort { get; set; } public int baudRate { get; set; } public int dataBits { get; set; } public int stopBits { get; set; } public string parity { get; set; } public int stationId { get; set; } public int pollIntervalMs { get; set; } public int timeoutMs { get; set; } public int retryCount { get; set; } public int initErrorCount { get; set; } public int intervalOfCommMs { get; set; } public int tryIntervalMs { get; set; } public int highSpeedMs { get; set; } public int normalSpeedMs { get; set; } public int lowSpeedMs { get; set; } public int blockLength { get; set; } public string byteOrder { get; set; } }`,
     `public sealed class HwVgRow { public int id { get; set; } public string name { get; set; } }`,
     `public sealed class HwVarRow { public int id { get; set; } public string name { get; set; } public string fullName { get; set; } public string dataType { get; set; } public string scope { get; set; } public string deviceName { get; set; } public string address { get; set; } public string access { get; set; } public bool alwaysCollect { get; set; } public string description { get; set; } public string initValue { get; set; } }`,
-    `public sealed class HwWinRow { public int id { get; set; } public int windowId { get; set; } public string name { get; set; } public int docBytes { get; set; } public int widgetCount { get; set; } }`,
+    `public sealed class HwWinRow { public int id { get; set; } public int windowId { get; set; } public string name { get; set; } public bool alwaysCache { get; set; } public int docBytes { get; set; } public int widgetCount { get; set; } }`,
     `public sealed class HwTaskRow { public int id { get; set; } public string name { get; set; } public string script { get; set; } public string memo { get; set; } }`,
     `public sealed class HwEventRow { public int id { get; set; } public string name { get; set; } public string sourceTag { get; set; } public string condition { get; set; } public string actionSummary { get; set; } }`,
     `public sealed class HwAlarmRow { public string id { get; set; } public string name { get; set; } public string tagName { get; set; } public string condition { get; set; } public double threshold { get; set; } public int priority { get; set; } public string message { get; set; } }`,
@@ -2063,6 +2198,9 @@ export function buildHeadlessHwdevInspectScript(options: HeadlessHwdevInspectOpt
     `    public string hwdevPath { get; set; }`,
     `    public string projectName { get; set; }`,
     `    public int startupWindowId { get; set; }`,
+    `    public bool winCache { get; set; }`,
+    `    public bool devOfflineEnable { get; set; }`,
+    `    public bool isCompiled { get; set; }`,
     `    public List<HwTblSchema> schema { get; set; }`,
     `    public List<HwDevRow> devices { get; set; }`,
     `    public List<HwVgRow> variableGroups { get; set; }`,
@@ -2121,6 +2259,10 @@ export function buildHeadlessHwdevInspectScript(options: HeadlessHwdevInspectOpt
     `                return null;`,
     `            };`,
     `            Environment.CurrentDirectory = installDir;`,
+    `            var startupField = typeof(Application).GetField("startupPath", BindingFlags.Static | BindingFlags.NonPublic);`,
+    `            var execField = typeof(Application).GetField("executablePath", BindingFlags.Static | BindingFlags.NonPublic);`,
+    `            if (startupField != null) startupField.SetValue(null, installDir);`,
+    `            if (execField != null) execField.SetValue(null, Path.Combine(installDir, "Scada.Develop.exe"));`,
     `            var asmCommon = Assembly.LoadFrom(Path.Combine(installDir, "Scada.Common.dll"));`,
     `            var asmPrj = Assembly.LoadFrom(Path.Combine(installDir, "Scada.Project.dll"));`,
     `            var hwCommon = asmCommon.GetType("Scada.Common.HwCommon");`,
@@ -2152,20 +2294,50 @@ export function buildHeadlessHwdevInspectScript(options: HeadlessHwdevInspectOpt
     ``,
     `            if (tableNames.Contains("project")) {`,
     `                var pr = Q("SELECT * FROM project").Rows;`,
-    `                if (pr.Count > 0) res.startupWindowId = SafeInt(pr[0], 0, "StartWindowId");`,
+    `                if (pr.Count > 0) {`,
+    `                    res.startupWindowId = SafeInt(pr[0], 0, "StartWindowId");`,
+    `                    res.winCache = SafeInt(pr[0], 0, "WinCache") == 1;`,
+    `                    res.devOfflineEnable = SafeInt(pr[0], 1, "DevOfflineEnable") == 1;`,
+    `                    res.isCompiled = SafeInt(pr[0], 0, "IsCompiled") == 1;`,
+    `                }`,
     `            }`,
     `            if (tableNames.Contains("device")) {`,
     `                foreach (DataRow r in Q("SELECT * FROM device").Rows) {`,
     `                    string dName = SafeCol(r, "Name", "DeviceName");`,
     `                    if (string.IsNullOrEmpty(dName)) continue;`,
+    `                    string chType = SafeCol(r, "ChannelType", "CommType").ToUpperInvariant();`,
+    `                    string devLine = SafeCol(r, "DevLine", "NewComProtocol", "ProductProtocol").ToUpperInvariant();`,
+    `                    bool isSerial = chType.Contains("COM") || chType.Contains("RS") || devLine.Contains(".COM") || (!string.IsNullOrEmpty(SafeCol(r, "ComPort")) && !chType.Contains("TCP"));`,
+    `                    if (chType.Contains("TCP")) isSerial = false;`,
+    `                    string proto = isSerial ? (devLine.Contains("HAIWELL") ? "HAIWELL_PLC_RTU" : "MODBUS_RTU") : (devLine.Contains("SIEMENS") ? "SIEMENS_S7_1200" : devLine.Contains("MITSUBISHI") ? "MITSUBISHI_MC_3E" : devLine.Contains("HAIWELL") ? "HAIWELL_PLC_TCP" : "MODBUS_TCP");`,
+    `                    string parRaw = SafeCol(r, "ComParity").ToUpperInvariant();`,
+    `                    string parity = parRaw.StartsWith("E") ? "EVEN" : parRaw.StartsWith("O") ? "ODD" : "NONE";`,
+    `                    string byteOrder = SafeCol(r, "HighLowSwitch").ToUpperInvariant();`,
+    `                    if (byteOrder != "ABCD" && byteOrder != "CDAB" && byteOrder != "BADC" && byteOrder != "DCBA") byteOrder = "CDAB";`,
     `                    res.devices.Add(new HwDevRow {`,
     `                        id = "dev_" + SafeInt(r, res.devices.Count + 1, "ID"),`,
     `                        name = dName,`,
-    `                        protocol = "MODBUS_TCP",`,
-    `                        transport = "TCP",`,
-    `                        host = SafeCol(r, "Ip", "IP", "Host", "Address"),`,
-    `                        port = SafeInt(r, 502, "Port"),`,
-    `                        stationId = SafeInt(r, 1, "StationId", "StationNo", "SlaveId")`,
+    `                        protocol = proto,`,
+    `                        transport = isSerial ? "RTU" : "TCP",`,
+    `                        host = isSerial ? "" : SafeCol(r, "TcpHost", "Ip", "IP", "Host", "Address"),`,
+    `                        port = isSerial ? 0 : SafeInt(r, 502, "TcpPort", "Port"),`,
+    `                        serialPort = isSerial ? SafeCol(r, "ComPort") : "",`,
+    `                        baudRate = SafeInt(r, 9600, "ComBaudrate"),`,
+    `                        dataBits = SafeInt(r, 8, "ComDatabits"),`,
+    `                        stopBits = SafeInt(r, 1, "ComStopbits"),`,
+    `                        parity = parity,`,
+    `                        stationId = isSerial ? SafeInt(r, 1, "ComDevNumber", "StationId", "StationNo", "SlaveId") : SafeInt(r, 1, "TcpDevNumber", "StationId", "StationNo", "SlaveId"),`,
+    `                        pollIntervalMs = SafeInt(r, 300, "Interval"),`,
+    `                        timeoutMs = SafeInt(r, 150, "Timeout"),`,
+    `                        retryCount = SafeInt(r, 3, "TryCommCount"),`,
+    `                        initErrorCount = SafeInt(r, 1, "InitErrorCount"),`,
+    `                        intervalOfCommMs = SafeInt(r, 0, "IntervalOfComm"),`,
+    `                        tryIntervalMs = SafeInt(r, 2000, "TryIntervalSecond"),`,
+    `                        highSpeedMs = SafeInt(r, 50, "Interval_H"),`,
+    `                        normalSpeedMs = SafeInt(r, 300, "Interval"),`,
+    `                        lowSpeedMs = SafeInt(r, 1000, "Interval_L"),`,
+    `                        blockLength = SafeInt(r, 48, "BlockLength"),`,
+    `                        byteOrder = byteOrder`,
     `                    });`,
     `                }`,
     `            }`,
@@ -2204,7 +2376,7 @@ export function buildHeadlessHwdevInspectScript(options: HeadlessHwdevInspectOpt
     `                    string docXml = "";`,
     `                    try { if (getWinDoc != null) docXml = Convert.ToString(getWinDoc.Invoke(loaded, new object[] { id, true }) ?? ""); } catch {}`,
     `                    int widgetCount = Regex.Matches(docXml, "sym-type=\\"").Count;`,
-    `                    res.windows.Add(new HwWinRow { id = id, windowId = SafeInt(r, 0, "WindowID"), name = SafeCol(r, "Name"), docBytes = docXml.Length, widgetCount = widgetCount });`,
+    `                    res.windows.Add(new HwWinRow { id = id, windowId = SafeInt(r, 0, "WindowID"), name = SafeCol(r, "Name"), alwaysCache = SafeInt(r, 0, "AlwaysCache") == 1, docBytes = docXml.Length, widgetCount = widgetCount });`,
     `                }`,
     `            }`,
     `            if (tableNames.Contains("task")) {`,
@@ -2261,7 +2433,7 @@ export function buildHeadlessHwdevInspectScript(options: HeadlessHwdevInspectOpt
     `        return res;`,
     `    }`,
     `}`,
-    `'@ -ReferencedAssemblies System.Windows.Forms, System.Data`,
+    `'@ -ReferencedAssemblies System.Windows.Forms, System.Data, System.Xml`,
     ``,
     `$res = [HwHeadlessInspector]::Run($cfg.installDir, $cfg.hwdevPath)`,
     `Write-Output ("__HW_INSPECT_RESULT__:" + ($res | ConvertTo-Json -Depth 7 -Compress))`,
@@ -2471,6 +2643,10 @@ export function buildHeadlessHwrunCompileScript(options: HeadlessHwrunCompileOpt
     `                return null;`,
     `            };`,
     `            Environment.CurrentDirectory = installDir;`,
+    `            var startupField = typeof(Application).GetField("startupPath", BindingFlags.Static | BindingFlags.NonPublic);`,
+    `            var execField = typeof(Application).GetField("executablePath", BindingFlags.Static | BindingFlags.NonPublic);`,
+    `            if (startupField != null) startupField.SetValue(null, installDir);`,
+    `            if (execField != null) execField.SetValue(null, Path.Combine(installDir, "Scada.Develop.exe"));`,
     `            var asmCommon = Assembly.LoadFrom(Path.Combine(installDir, "Scada.Common.dll"));`,
     `            var asmPrj = Assembly.LoadFrom(Path.Combine(installDir, "Scada.Project.dll"));`,
     `            var asmDev = Assembly.LoadFrom(Path.Combine(installDir, "Scada.Develop.exe"));`,

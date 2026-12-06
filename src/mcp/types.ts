@@ -88,6 +88,9 @@ export interface DeviceConfig {
   pollIntervalMs: number;
   timeoutMs: number;
   retryCount: number;
+  initErrorCount?: number;
+  intervalOfCommMs?: number;
+  tryIntervalMs?: number;
   byteOrder: 'ABCD' | 'CDAB' | 'BADC' | 'DCBA';
   addressOffset?: 'BASE_0' | 'BASE_1';
   blockLength?: number;
@@ -261,6 +264,7 @@ export interface HmiScreen {
   autoScaleMobile: boolean;
   autoScaleWeb: boolean;
   isPopup?: boolean;
+  alwaysCache?: boolean;
   widgets: HmiWidget[];
   pipes?: HmiPipeRoute[];
   createdAt: string;
@@ -626,6 +630,7 @@ export interface HaiwellProject {
   networkProjectPort: number;
   targetDownloadIp?: string;
   startupScreenId?: string;
+  winCache?: boolean;
   hwdevFileName: string;
   createdAt: string;
   updatedAt: string;
@@ -679,6 +684,9 @@ export interface HwdevInspectSnapshot {
   projectResolution?: { width: number; height: number };
   targetHardware?: HaiwellTargetHardware;
   startupWindowId?: number | null;
+  winCache?: boolean;
+  devOfflineEnable?: boolean;
+  isCompiled?: boolean;
   schema: HwdevTableSchema[];
   devices: {
     id: string;
@@ -687,7 +695,22 @@ export interface HwdevInspectSnapshot {
     transport: 'TCP' | 'RTU' | 'UDP' | 'CLOUD_TUNNEL';
     host?: string;
     port?: number;
+    serialPort?: string;
+    baudRate?: number;
+    dataBits?: 7 | 8;
+    stopBits?: 1 | 2;
+    parity?: 'NONE' | 'EVEN' | 'ODD';
     stationId: number;
+    pollIntervalMs?: number;
+    timeoutMs?: number;
+    retryCount?: number;
+    initErrorCount?: number;
+    intervalOfCommMs?: number;
+    tryIntervalMs?: number;
+    highSpeedMs?: number;
+    normalSpeedMs?: number;
+    lowSpeedMs?: number;
+    blockLength?: number;
     byteOrder?: 'ABCD' | 'CDAB' | 'BADC' | 'DCBA';
     rawMeta?: Record<string, unknown>;
   }[];
@@ -711,6 +734,7 @@ export interface HwdevInspectSnapshot {
     name: string;
     width?: number;
     height?: number;
+    alwaysCache?: boolean;
     widgetCount?: number;
     docBytes?: number;
   }[];

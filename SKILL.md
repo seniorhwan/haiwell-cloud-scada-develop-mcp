@@ -48,3 +48,17 @@ transports:
    - `enableAlwaysCollectFullNames`: sets `CollectionAlwaysEnabled = 1` on matching variables (exact `FullName`, `Device.*` prefix wildcards, or `*`) so background JS tasks always poll live values regardless of the active screen.
    - `upsertTasks`: updates existing JS tasks in-place (`taskDocument.Script` + `CompileScript`) while preserving `task.ID` and attached `eventItem` triggers, or inserts new tasks without duplicate-name dialogs.
    - `replaceExistingVariableGroups` (default `true`) & `startupWindowId`: replaces existing variable groups idempotently and automatically heals `project.StartWindowId` whenever the startup window is replaced.
+   - `abortIfScadaDevelopRunning` (default `true`): pre-flight check aborts BEFORE mutating `.hwdev` when `Scada.Develop.exe` is open so stale IDE memory cannot overwrite edits. Also supports `winCache` and `deviceCommTuning` to apply RS-485 timing & screen cache fixes directly.
+
+## Brownfield `.hwdev` Field Rules & Runtime Invariants (v3.50.x)
+1. **Encrypted `.hwdev` Access & Process Safety**:
+   - Haiwell `.hwdev` files are encrypted SQLite databases; never open them with standard `sqlite3`. Query or mutate only via 32-bit `C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe` loading `Scada.Project.dll` (`[Scada.Project.Data.ProjectSQLite]`) or via `haiwell_desktop_inspect_hwdev` / `haiwell_desktop_deploy_hwexport`.
+   - Before any `.hwdev` write, verify `Get-Process -Name 'Scada*'` is empty (never overwrite `.hwdev` while `Scada.Develop.exe` has it open), create a timestamped `.hwdev.bak_*` backup, run `PRAGMA integrity_check`, and reset `UPDATE project SET IsCompiled = 0` after structural edits so Haiwell regenerates `RuntimeDocument` on the next Compile.
+2. **Preventing Counter Zero-Wipes on Multi-Slave RS-485 (`COM`)**:
+   - In Haiwell `backmanage.exe`, hitting `InitErrorCount` consecutive read failures calls `CDevice::ClearData()`, overwriting every non-STRING PLC variable to `"0"` until `TryIntervalSecond` + reconnect completes.
+   - For multi-drop serial RTU (`<= 19200` bps sharing one `COM` port), never leave `InitErrorCount <= 1`, `IntervalOfComm = 0`, `Timeout < 300`, or aggressive `Interval_H <= 50` across many `Always=1` blocks. Verified stable baseline for `9600` bps multi-PLC buses: `Timeout = 500`, `InitErrorCount = 5`, `IntervalOfComm = 20`, `Interval_H = 100`, `TryIntervalSecond = 1000`, plus `project.WinCache = 1`, `window.AlwaysCache = 1` (within the 30-window cap), and `CollectionAlwaysEnabled = 1` on Home summary tags.
+3. **Clean Screen Deletion Hygiene**:
+   - Removing a screen requires pruning dangling navigation widgets (`WordSw -> $ShowWindowId` / `WinOpBtn`) from both `Document` and `RuntimeDocument` of remaining windows, updating `UsingVariables`, deleting orphaned `task` / `taskDocument` / `eventItem` handlers, and verifying `project.StartWindowId`.
+4. **Compile Speed Triage**:
+   - Distinguish actual Compile duration (`Start -> Complete` timestamps in the Compile log, e.g., `IsCompiled = 0` rebuilding `RuntimeDocument` & `Check picture`) from IDE open/decrypt time (~15 MB `.hwdev`) or Ethernet HMI download transfer time.
+
