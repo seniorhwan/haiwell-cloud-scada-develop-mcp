@@ -712,6 +712,21 @@ test('Pass 2 regression: hwExport Z-order sorting, live MULTI_STATE_INDICATOR Rd
   for (const m of symMatches) {
     assert.equal(m[1], m[2], `DicSym <ID> (${m[1]}) must match SymbolName sequence (${m[2]}) 1:1`);
   }
+
+  // 8. Dynamic runtime widgets (NumShowIput, TxtShowIput, Clock4, HWClock4) must NEVER be in ProjectSymbolText
+  //    (otherwise returnProjectLang overwrites live values back to "0" / "---" / "00:00:00" on screen switch)
+  const pstBlock = compiled.xml.match(/<DicSymTxt>[\s\S]*?<\/DicSymTxt>/)?.[0] ?? '';
+  assert.ok(pstBlock.includes('<Hwkey>TxtBlock_'), 'Static TxtBlock must still be emitted in DicSymTxt');
+  for (const dynPrefix of ['NumShowIput_', 'TxtShowIput_', 'Clock4_', 'HWClock4_']) {
+    assert.ok(
+      !pstBlock.includes(`<Hwkey>${dynPrefix}`),
+      `Dynamic widget ${dynPrefix}* must NOT be emitted in ProjectSymbolText (DicSymTxt)`
+    );
+  }
+  assert.ok(
+    !/sym-type="(?:NumShowIput|TxtShowIput)"[^>]*>[\s\S]*?<textBlock[^>]*cst="0"/.test(svg),
+    'NumShowIput/TxtShowIput <textBlock> must NOT emit cst="0"'
+  );
 });
 
 test('Pass 2 regression: collision-safe autoFix, unfixable 8px overflow flag without truncation, and full widget type audit coverage', () => {

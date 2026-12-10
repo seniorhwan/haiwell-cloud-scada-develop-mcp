@@ -1218,7 +1218,7 @@ export function compileProjectToHwExport(
             : `SignDisp="true" IsPwdDisp="false" KilobitDisp="false" IsIput="false" ShowLeftTag="false" ShowRightTag="false" DifVar="false" LeftTag="" RightTag="" NumHex="10" IntNum="6" DcmPls="0" HwLimit="num" IputMaxVal="65535" MaxValConvert="65535" IputMinVal="0" MinValConvert="0" Font="" TxtAlign="center" TxtColor="${pillFg}" HWBackColor="${pillBg}" StCt="1" ${numExtras} RdVar="${xmlEsc(bound.fullName)}" WrtVar="" RdVar-UseAddr="false" RdVar-id="${bound.varId}"`
           : `SignDisp="true" IsIput="false" DcmPls="0" HwLimit="num" IputMaxVal="65535" MaxValConvert="65535" IputMinVal="0" MinValConvert="0" TxtAlign="center" TxtColor="${pillFg}" HWBackColor="${pillBg}" StCt="1" ${numExtras} RdVar=""`;
         svgElements.push(
-          `<g transform="matrix(1,0,0,1,${w.x},${pillY})" hw-PowerTime="10" sym-type="${symType}" v="0.4" id="${symId}" hwkey="${hwkey}" ${attrs}><hwsymbol id="${hwkey}" newsym="true" defGId="btn226" title="State indicator" name="${symType}" /><g><g sign="state"><g sign="svg"><g><rect x="0" y="0" rx="4" ry="4" width="${w.width}" height="${pillH}" stroke="${cardCols.border}" stroke-width="1.5" fill="${pillBg}" /></g></g><g sign="text"><textBlock localid="at" x="0" y="0" width="${w.width}" height="${pillH}" fill="none" stroke="none" text-color="${pillFg}" text-anchor="center" vertical-align="milldle" font-family="Arial" fonten="Arial" font-size="${pillFontSize}" sh="${(pillFontSize * 1.33).toFixed(2)}" font-weight="bold" cst="0">${xmlEsc(stateText)}</textBlock></g></g></g></g>`
+          `<g transform="matrix(1,0,0,1,${w.x},${pillY})" hw-PowerTime="10" sym-type="${symType}" v="0.4" id="${symId}" hwkey="${hwkey}" ${attrs}><hwsymbol id="${hwkey}" newsym="true" defGId="btn226" title="State indicator" name="${symType}" /><g><g sign="state"><g sign="svg"><g><rect x="0" y="0" rx="4" ry="4" width="${w.width}" height="${pillH}" stroke="${cardCols.border}" stroke-width="1.5" fill="${pillBg}" /></g></g><g sign="text"><textBlock localid="at" x="0" y="0" width="${w.width}" height="${pillH}" fill="none" stroke="none" text-color="${pillFg}" text-anchor="center" vertical-align="milldle" font-family="Arial" fonten="Arial" font-size="${pillFontSize}" sh="${(pillFontSize * 1.33).toFixed(2)}" font-weight="bold">${xmlEsc(stateText)}</textBlock></g></g></g></g>`
         );
         continue;
       }
@@ -1378,7 +1378,7 @@ export function compileProjectToHwExport(
         : `SignDisp="true" IsIput="false" DcmPls="${decimals}" HwLimit="num" IputMaxVal="${numMax}" MaxValConvert="${numMax}" IputMinVal="${numMin}" MinValConvert="${numMin}" TxtAlign="center" TxtColor="${valueColor}" HWBackColor="${cardFill}" StCt="1" ${numCommonExtras} RdVar=""`;
       // Use identity 1:1 matrix with explicit pixel width/height so font glyphs are never non-uniformly stretched
       svgElements.push(
-        `<g transform="matrix(1,0,0,1,${w.x},${boxY})" hw-PowerTime="10" sym-type="${symType}" v="0.4" id="${symId}" hwkey="${hwkey}" ${attrs}><hwsymbol id="${hwkey}" newsym="true" defGId="btn226" title="Numeric input/display" name="${symType}" /><g><g sign="state"><g sign="svg"><g><rect x="0" y="0" rx="4" ry="4" width="${w.width}" height="${boxH}" stroke="${cardBorder}" stroke-width="1.5" fill="${cardFill}" /></g></g><g sign="text"><textBlock localid="at" x="0" y="0" width="${w.width}" height="${boxH}" fill="none" stroke="none" text-color="${valueColor}" text-anchor="center" vertical-align="milldle" font-family="Arial" fonten="Arial" font-size="${valFontSize}" sh="${(valFontSize * 1.33).toFixed(2)}" font-weight="bold" cst="0">${isString ? '---' : `0${unitStr ? ` ${xmlEsc(unitStr)}` : ''}`}</textBlock></g></g></g></g>`
+        `<g transform="matrix(1,0,0,1,${w.x},${boxY})" hw-PowerTime="10" sym-type="${symType}" v="0.4" id="${symId}" hwkey="${hwkey}" ${attrs}><hwsymbol id="${hwkey}" newsym="true" defGId="btn226" title="Numeric input/display" name="${symType}" /><g><g sign="state"><g sign="svg"><g><rect x="0" y="0" rx="4" ry="4" width="${w.width}" height="${boxH}" stroke="${cardBorder}" stroke-width="1.5" fill="${cardFill}" /></g></g><g sign="text"><textBlock localid="at" x="0" y="0" width="${w.width}" height="${boxH}" fill="none" stroke="none" text-color="${valueColor}" text-anchor="center" vertical-align="milldle" font-family="Arial" fonten="Arial" font-size="${valFontSize}" sh="${(valFontSize * 1.33).toFixed(2)}" font-weight="bold">${isString ? '---' : `0${unitStr ? ` ${xmlEsc(unitStr)}` : ''}`}</textBlock></g></g></g></g>`
       );
     }
 
@@ -1554,7 +1554,12 @@ export function compileProjectToHwExport(
     )
     .join('\n');
 
+  // Dynamic runtime widgets (NumShowIput, TxtShowIput, Clock4, HWClock4) must NEVER be emitted into
+  // ProjectSymbolText with a non-null TextLocalId; otherwise Haiwell's returnProjectLang overwrites
+  // live values back to design-time placeholders ("0 pcs", "---", "00:00:00") on every screen switch.
+  const DYNAMIC_LANG_EXCLUDED_RE = /^(?:NumShowIput|TxtShowIput|Clock4|HWClock4)_/;
   const dicSymTxtXml = symRecords
+    .filter((s) => !DYNAMIC_LANG_EXCLUDED_RE.test(s.hwkey))
     .map(
       (s, idx) => `      <SerializableDictionary>
         <key>
