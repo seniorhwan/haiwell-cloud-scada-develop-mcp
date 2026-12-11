@@ -55,6 +55,8 @@ export type SafetyClass = 'SIL0' | 'SIL1' | 'SIL2' | 'SIL3';
 
 export type ToolSafetyTier = 'read' | 'design' | 'control_guarded' | 'protocol_io';
 
+export type ToolExecutionMode = 'LIVE_HARDWARE' | 'FILE_COMPILER' | 'OFFLINE_WORKSPACE';
+
 export type HaiwellDomain =
   | 'project'
   | 'devices'

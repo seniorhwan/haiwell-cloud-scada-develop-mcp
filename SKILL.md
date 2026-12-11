@@ -1,18 +1,18 @@
 ---
 name: haiwell-cloud-scada-develop
-version: 2.12.0
-description: Headless Model Context Protocol (MCP 2025-03-26) server (v2.12.0) for Haiwell Cloud SCADA Develop. Exposes 75 strictly validated tools across 15 domains for AI agents in VS Code, Google Antigravity, Claude Code, and Codex.
+version: 2.13.0
+description: Headless Model Context Protocol (MCP 2025-03-26) server (v2.13.0) for Haiwell Cloud SCADA Develop. Exposes 75 strictly validated tools across 15 domains for AI agents in VS Code, Google Antigravity, Claude Code, and Codex.
 transports:
   - streamable-http: POST http://localhost:3000/mcp
-  - stdio: npx tsx src/mcp/stdio.ts
+  - stdio: npx -y haiwell-cloud-scada-mcp
 ---
 
-# Haiwell Cloud SCADA Develop — Headless MCP Agent Skill (v2.12.0)
+# Haiwell Cloud SCADA Develop — Headless MCP Agent Skill (v2.13.0)
 
 ## Endpoints (Headless — Zero UI)
-- `GET /` — Machine-readable JSON server discovery
+- `GET /` — Machine-readable JSON server discovery (includes `executionModes` breakdown: 11 `LIVE_HARDWARE`, 22 `FILE_COMPILER`, 42 `OFFLINE_WORKSPACE`)
 - `POST /mcp` — MCP 2025-03-26 Streamable HTTP (JSON-RPC 2.0; defaults to ultra-cheap `profile=gateway` with 3 meta-tools ~1K tokens; supports `?profile=gateway|core|hmi|plc|iiot|all`)
-- `npx tsx src/mcp/stdio.ts` — Local stdio MCP subprocess transport
+- `npx -y haiwell-cloud-scada-mcp` (or `npx tsx src/mcp/stdio.ts`) — Local stdio MCP subprocess transport (`--http` starts Streamable HTTP)
 - `POST /api/rpc` — Direct single or sequential batch tool invocation (supports `?profile=gateway|core|hmi|plc|iiot|all`)
 - `GET /api/artifacts` | `GET /api/artifacts/:artifactId` — Content-addressed spilled artifact downloads & line-sliced pagination
 - `GET /llms.txt` | `GET /openapi.json` | `GET /api/manifest` | `GET /api/skills/{vscode|antigravity|claude-code|codex}`

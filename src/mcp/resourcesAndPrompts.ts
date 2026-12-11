@@ -690,7 +690,7 @@ export function generateLlmsTxt(baseUrl: string): string {
 - Health Probe: GET ${clean}/api/health
 
 ## Capabilities (${HAIWELL_TOOLS.length} Tools)
-${HAIWELL_TOOLS.map((t) => `- ${t.name} [${t.domain} | ${t.safetyTier}]: ${t.description}`).join('\n')}
+${HAIWELL_TOOLS.map((t) => `- ${t.name} [${t.executionMode} | ${t.domain} | ${t.safetyTier}]: ${t.description}`).join('\n')}
 
 ## Static MCP Resources (${HAIWELL_RESOURCES.length})
 ${HAIWELL_RESOURCES.map((r) => `- ${r.uri}: ${r.description}`).join('\n')}

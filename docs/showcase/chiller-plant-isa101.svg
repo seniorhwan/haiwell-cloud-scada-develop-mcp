@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 600" width="1024" height="600">
+  <defs>
+    <marker id="pid-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+    </marker>
+    <clipPath id="clip_0_scr_chiller_overview_hdr_bg"><rect x="12" y="10" width="1000" height="40" /></clipPath>
+    <clipPath id="clip_1_scr_chiller_overview_p_left"><rect x="16" y="64" width="306" height="462" /></clipPath>
+    <clipPath id="clip_2_scr_chiller_overview_p_mid"><rect x="340" y="64" width="340" height="462" /></clipPath>
+    <clipPath id="clip_3_scr_chiller_overview_p_right"><rect x="698" y="64" width="310" height="462" /></clipPath>
+    <clipPath id="clip_4_scr_chiller_overview_hdr_estop"><rect x="708" y="15" width="138" height="30" /></clipPath>
+    <clipPath id="clip_5_scr_chiller_overview_hdr_clk"><rect x="862" y="20" width="140" height="20" /></clipPath>
+    <clipPath id="clip_6_scr_chiller_overview_cmd_0"><rect x="28" y="102" width="80" height="86" /></clipPath>
+    <clipPath id="clip_7_scr_chiller_overview_cmd_1"><rect x="128" y="102" width="80" height="86" /></clipPath>
+    <clipPath id="clip_8_scr_chiller_overview_cmd_2"><rect x="228" y="102" width="80" height="86" /></clipPath>
+    <clipPath id="clip_9_scr_chiller_overview_comm_0"><rect x="30" y="206" width="278" height="30" /></clipPath>
+    <clipPath id="clip_10_scr_chiller_overview_comm_1"><rect x="30" y="246" width="278" height="30" /></clipPath>
+    <clipPath id="clip_11_scr_chiller_overview_lr_0"><rect x="30" y="376" width="278" height="58" /></clipPath>
+    <clipPath id="clip_12_scr_chiller_overview_lr_1"><rect x="30" y="448" width="278" height="58" /></clipPath>
+    <clipPath id="clip_13_scr_chiller_overview_gauge"><rect x="354" y="102" width="188" height="210" /></clipPath>
+    <clipPath id="clip_14_scr_chiller_overview_bar"><rect x="556" y="102" width="110" height="210" /></clipPath>
+    <clipPath id="clip_15_scr_chiller_overview_hero_0"><rect x="354" y="334" width="150" height="72" /></clipPath>
+    <clipPath id="clip_16_scr_chiller_overview_hero_1"><rect x="516" y="334" width="150" height="72" /></clipPath>
+    <clipPath id="clip_17_scr_chiller_overview_cyc_0"><rect x="354" y="426" width="96" height="68" /></clipPath>
+    <clipPath id="clip_18_scr_chiller_overview_cyc_1"><rect x="462" y="426" width="96" height="68" /></clipPath>
+    <clipPath id="clip_19_scr_chiller_overview_cyc_2"><rect x="570" y="426" width="96" height="68" /></clipPath>
+    <clipPath id="clip_20_scr_chiller_overview_io_0"><rect x="712" y="102" width="282" height="30" /></clipPath>
+    <clipPath id="clip_21_scr_chiller_overview_io_1"><rect x="712" y="142" width="282" height="30" /></clipPath>
+    <clipPath id="clip_22_scr_chiller_overview_io_2"><rect x="712" y="182" width="282" height="30" /></clipPath>
+    <clipPath id="clip_23_scr_chiller_overview_alm_tbl"><rect x="712" y="232" width="282" height="278" /></clipPath>
+    <clipPath id="clip_24_scr_chiller_overview_nav_0"><rect x="16" y="542" width="239" height="42" /></clipPath>
+    <clipPath id="clip_25_scr_chiller_overview_nav_1"><rect x="267" y="542" width="239" height="42" /></clipPath>
+    <clipPath id="clip_26_scr_chiller_overview_nav_2"><rect x="518" y="542" width="239" height="42" /></clipPath>
+    <clipPath id="clip_27_scr_chiller_overview_nav_3"><rect x="769" y="542" width="239" height="42" /></clipPath>
+  </defs>
+  <title>Chiller_Plant_Overview</title>
+  <rect width="100%" height="100%" fill="#F1F5F9" />
+  <g id="scr_chiller_overview_hdr_bg" data-type="GROUP_PANEL" data-tag="">
+    <rect x="10" y="8" width="1004" height="44" rx="4" fill="#1E293B" stroke="#0F172A" stroke-width="1.25" />
+    <text x="24" y="35" font-family="IBM Plex Sans, sans-serif" font-size="14" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_0_scr_chiller_overview_hdr_bg)">CHILLER PLANT #1 — ISA-101 PROCESS OVERVIEW</text>
+  </g>
+  <g id="scr_chiller_overview_p_left" data-type="GROUP_PANEL" data-tag="">
+    <rect x="14" y="62" width="310" height="466" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25" />
+    <rect x="14" y="62" width="310" height="28" rx="4" fill="#E2E8F0" />
+    <rect x="14" y="84" width="310" height="6" fill="#E2E8F0" />
+    <text x="24" y="80" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A" clip-path="url(#clip_1_scr_chiller_overview_p_left)">PLANT CONTROL &amp; COMMS</text>
+  </g>
+  <g id="scr_chiller_overview_p_mid" data-type="GROUP_PANEL" data-tag="">
+    <rect x="338" y="62" width="344" height="466" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25" />
+    <rect x="338" y="62" width="344" height="28" rx="4" fill="#E2E8F0" />
+    <rect x="338" y="84" width="344" height="6" fill="#E2E8F0" />
+    <text x="348" y="80" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A" clip-path="url(#clip_2_scr_chiller_overview_p_mid)">CHILLED WATER HYDRAULICS</text>
+  </g>
+  <g id="scr_chiller_overview_p_right" data-type="GROUP_PANEL" data-tag="">
+    <rect x="696" y="62" width="314" height="466" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25" />
+    <rect x="696" y="62" width="314" height="28" rx="4" fill="#E2E8F0" />
+    <rect x="696" y="84" width="314" height="6" fill="#E2E8F0" />
+    <text x="706" y="80" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A" clip-path="url(#clip_3_scr_chiller_overview_p_right)">PUMP &amp; VALVE STATUS</text>
+  </g>
+  <g id="scr_chiller_overview_hdr_estop" data-type="BIT_LAMP" data-tag="EStop_Active">
+    <circle cx="725" cy="30" r="13" fill="#DC2626" stroke="#475569" stroke-width="1.5" />
+    <text x="746" y="34" text-anchor="start" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_4_scr_chiller_overview_hdr_estop)">E-STOP OK</text>
+  </g>
+  <g id="scr_chiller_overview_hdr_clk" data-type="LABEL" data-tag="">
+    <rect x="860" y="18" width="144" height="24" rx="3" fill="#1E293B" />
+    <text x="1000" y="35" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="700" fill="#38BDF8" clip-path="url(#clip_5_scr_chiller_overview_hdr_clk)">12:00:00</text>
+  </g>
+  <g id="scr_chiller_overview_cmd_0" data-type="BIT_BUTTON" data-tag="Chiller_Start_Cmd">
+    <circle cx="68" cy="135" r="33" fill="#16A34A" stroke="#475569" stroke-width="2" />
+    <circle cx="68" cy="135" r="21" fill="#16A34A" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5" />
+    <text x="68" y="185" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#0F172A" clip-path="url(#clip_6_scr_chiller_overview_cmd_0)">START PLANT</text>
+  </g>
+  <g id="scr_chiller_overview_cmd_1" data-type="BIT_BUTTON" data-tag="Chiller_Stop_Cmd">
+    <circle cx="168" cy="135" r="33" fill="#DC2626" stroke="#475569" stroke-width="2" />
+    <circle cx="168" cy="135" r="21" fill="#DC2626" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5" />
+    <text x="168" y="185" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#0F172A" clip-path="url(#clip_7_scr_chiller_overview_cmd_1)">STOP PLANT</text>
+  </g>
+  <g id="scr_chiller_overview_cmd_2" data-type="BIT_BUTTON" data-tag="Auto_Mode_Sel">
+    <circle cx="268" cy="135" r="33" fill="#2563EB" stroke="#475569" stroke-width="2" />
+    <circle cx="268" cy="135" r="21" fill="#2563EB" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5" />
+    <text x="268" y="185" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#0F172A" clip-path="url(#clip_8_scr_chiller_overview_cmd_2)">AUTO MODE</text>
+  </g>
+  <g id="scr_chiller_overview_comm_0" data-type="BIT_LAMP" data-tag="PLC1_Comm_OK">
+    <circle cx="47" cy="221" r="13" fill="#16A34A" stroke="#475569" stroke-width="1.5" />
+    <text x="68" y="225" text-anchor="start" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A" clip-path="url(#clip_9_scr_chiller_overview_comm_0)">PLC-1 TCP</text>
+  </g>
+  <g id="scr_chiller_overview_comm_1" data-type="BIT_LAMP" data-tag="VFD1_Modbus_OK">
+    <circle cx="47" cy="261" r="13" fill="#16A34A" stroke="#475569" stroke-width="1.5" />
+    <text x="68" y="265" text-anchor="start" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A" clip-path="url(#clip_10_scr_chiller_overview_comm_1)">VFD RS485</text>
+  </g>
+  <g id="scr_chiller_overview_lr_0" data-type="NUMERIC_DISPLAY" data-tag="Header_Press_Bar">
+    <text x="30" y="387" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#334155" clip-path="url(#clip_11_scr_chiller_overview_lr_0)">HEADER PRESS</text>
+    <rect x="28" y="392" width="282" height="44" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.25" />
+    <text x="169" y="419" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="700" fill="#0F172A" clip-path="url(#clip_11_scr_chiller_overview_lr_0)">4.2 bar</text>
+  </g>
+  <g id="scr_chiller_overview_lr_1" data-type="NUMERIC_DISPLAY" data-tag="Power_kW">
+    <text x="30" y="459" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#334155" clip-path="url(#clip_12_scr_chiller_overview_lr_1)">PLANT POWER</text>
+    <rect x="28" y="464" width="282" height="44" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.25" />
+    <text x="169" y="491" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="700" fill="#0F172A" clip-path="url(#clip_12_scr_chiller_overview_lr_1)">184.2 kW</text>
+  </g>
+  <g id="scr_chiller_overview_gauge" data-type="GAUGE" data-tag="VFD_Freq_Hz">
+    <rect x="352" y="100" width="192" height="214" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1" />
+    <text x="448" y="117" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A" clip-path="url(#clip_13_scr_chiller_overview_gauge)">VFD PUMP SPEED</text>
+    <path d="M 420 233 A 28 28 0 0 1 476 233" fill="none" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round" />
+    <path d="M 420 233 A 28 28 0 0 1 475.3 226.7" fill="none" stroke="#0284C7" stroke-width="6" stroke-linecap="round" />
+    <text x="448" y="253" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="700" fill="#0284C7" clip-path="url(#clip_13_scr_chiller_overview_gauge)">46.4 Hz</text>
+  </g>
+  <g id="scr_chiller_overview_bar" data-type="BAR_GRAPH" data-tag="Plant_Load_Pct">
+    <rect x="554" y="100" width="114" height="214" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1" />
+    <text x="564" y="116" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A" clip-path="url(#clip_14_scr_chiller_overview_bar)">CHILLER LOAD</text>
+    <text x="564" y="133" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="700" fill="#0284C7" clip-path="url(#clip_14_scr_chiller_overview_bar)">74 %</text>
+    <rect x="564" y="142" width="94" height="10" rx="3" fill="#CBD5E1" />
+    <rect x="564" y="142" width="70" height="10" rx="3" fill="#0284C7" />
+  </g>
+  <g id="scr_chiller_overview_hero_0" data-type="NUMERIC_DISPLAY" data-tag="Supply_Temp_C">
+    <text x="354" y="345" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#334155" clip-path="url(#clip_15_scr_chiller_overview_hero_0)">SUPPLY TEMP</text>
+    <rect x="352" y="350" width="154" height="58" rx="4" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.25" />
+    <text x="429" y="385" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="16" font-weight="700" fill="#0F172A" clip-path="url(#clip_15_scr_chiller_overview_hero_0)">6.8 °C</text>
+  </g>
+  <g id="scr_chiller_overview_hero_1" data-type="NUMERIC_DISPLAY" data-tag="Chilled_Flow_m3h">
+    <text x="516" y="345" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#334155" clip-path="url(#clip_16_scr_chiller_overview_hero_1)">FLOW RATE</text>
+    <rect x="514" y="350" width="154" height="58" rx="4" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.25" />
+    <text x="591" y="385" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="16" font-weight="700" fill="#0F172A" clip-path="url(#clip_16_scr_chiller_overview_hero_1)">142.5 m³/h</text>
+  </g>
+  <g id="scr_chiller_overview_cyc_0" data-type="NUMERIC_DISPLAY" data-tag="Return_Temp_C">
+    <text x="354" y="437" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#334155" clip-path="url(#clip_17_scr_chiller_overview_cyc_0)">RETURN TEMP</text>
+    <rect x="352" y="442" width="100" height="54" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.25" />
+    <text x="402" y="474" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="700" fill="#0F172A" clip-path="url(#clip_17_scr_chiller_overview_cyc_0)">12.1 °C</text>
+  </g>
+  <g id="scr_chiller_overview_cyc_1" data-type="NUMERIC_DISPLAY" data-tag="Delta_T_C">
+    <text x="462" y="437" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#334155" clip-path="url(#clip_18_scr_chiller_overview_cyc_1)">DELTA-T</text>
+    <rect x="460" y="442" width="100" height="54" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.25" />
+    <text x="510" y="474" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="700" fill="#0F172A" clip-path="url(#clip_18_scr_chiller_overview_cyc_1)">5.3 °C</text>
+  </g>
+  <g id="scr_chiller_overview_cyc_2" data-type="NUMERIC_DISPLAY" data-tag="COP_Efficiency">
+    <text x="570" y="437" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#334155" clip-path="url(#clip_19_scr_chiller_overview_cyc_2)">EFFICIENCY</text>
+    <rect x="568" y="442" width="100" height="54" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.25" />
+    <text x="618" y="474" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="700" fill="#0F172A" clip-path="url(#clip_19_scr_chiller_overview_cyc_2)">5.4 COP</text>
+  </g>
+  <g id="scr_chiller_overview_io_0" data-type="BIT_LAMP" data-tag="Pump_A_Run">
+    <circle cx="729" cy="117" r="13" fill="#16A34A" stroke="#475569" stroke-width="1.5" />
+    <text x="750" y="121" text-anchor="start" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A" clip-path="url(#clip_20_scr_chiller_overview_io_0)">PUMP A RUN</text>
+  </g>
+  <g id="scr_chiller_overview_io_1" data-type="BIT_LAMP" data-tag="Pump_B_Standby">
+    <circle cx="729" cy="157" r="13" fill="#64748B" stroke="#475569" stroke-width="1.5" />
+    <text x="750" y="161" text-anchor="start" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A" clip-path="url(#clip_21_scr_chiller_overview_io_1)">PUMP B STBY</text>
+  </g>
+  <g id="scr_chiller_overview_io_2" data-type="BIT_LAMP" data-tag="Bypass_Valve_Open">
+    <circle cx="729" cy="197" r="13" fill="#64748B" stroke="#475569" stroke-width="1.5" />
+    <text x="750" y="201" text-anchor="start" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A" clip-path="url(#clip_22_scr_chiller_overview_io_2)">BYPASS OPEN</text>
+  </g>
+  <g id="scr_chiller_overview_alm_tbl" data-type="ALARM_BANNER" data-tag="">
+    <rect x="710" y="230" width="286" height="282" rx="3" fill="#1E293B" stroke="#0F172A" stroke-width="1" />
+    <rect x="720" y="241" width="64" height="22" rx="11" fill="#16A34A" />
+    <text x="752" y="256" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" font-weight="700" fill="#FFFFFF">ALM OK</text>
+    <text x="796" y="256" font-family="IBM Plex Sans, sans-serif" font-size="12" font-weight="600" fill="#F8FAFC" clip-path="url(#clip_23_scr_chiller_overview_alm_tbl)">Active Process Alarms</text>
+  </g>
+  <g id="scr_chiller_overview_nav_0" data-type="NAV_BAR" data-tag="">
+    <rect x="14" y="540" width="243" height="46" rx="4" fill="#0369A1" stroke="#0F172A" stroke-width="1" />
+    <text x="136" y="567" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" clip-path="url(#clip_24_scr_chiller_overview_nav_0)">OVERVIEW</text>
+  </g>
+  <g id="scr_chiller_overview_nav_1" data-type="NAV_BAR" data-tag="">
+    <rect x="265" y="540" width="243" height="46" rx="4" fill="#334155" stroke="#0F172A" stroke-width="1" />
+    <text x="387" y="567" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" clip-path="url(#clip_25_scr_chiller_overview_nav_1)">P&amp;ID LOOP</text>
+  </g>
+  <g id="scr_chiller_overview_nav_2" data-type="NAV_BAR" data-tag="">
+    <rect x="516" y="540" width="243" height="46" rx="4" fill="#334155" stroke="#0F172A" stroke-width="1" />
+    <text x="638" y="567" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" clip-path="url(#clip_26_scr_chiller_overview_nav_2)">TRENDS</text>
+  </g>
+  <g id="scr_chiller_overview_nav_3" data-type="NAV_BAR" data-tag="">
+    <rect x="767" y="540" width="243" height="46" rx="4" fill="#334155" stroke="#0F172A" stroke-width="1" />
+    <text x="889" y="567" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" clip-path="url(#clip_27_scr_chiller_overview_nav_3)">ALARMS</text>
+  </g>
+</svg>

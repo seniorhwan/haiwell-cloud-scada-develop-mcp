@@ -30,7 +30,7 @@ import {
   type InvokeToolResult,
 } from './toolRegistry';
 import type { HaiwellProjectStore } from './projectStore';
-import type { HaiwellDomain, ToolSafetyTier } from './types';
+import type { HaiwellDomain, ToolExecutionMode, ToolSafetyTier } from './types';
 
 export const GATEWAY_TOOL_NAMES = ['haiwell_discover', 'haiwell_call', 'haiwell_execute'] as const;
 export type GatewayToolName = (typeof GATEWAY_TOOL_NAMES)[number];
@@ -148,6 +148,7 @@ export interface DiscoverToolsInput {
   query?: string;
   domain?: HaiwellDomain;
   safetyTier?: ToolSafetyTier;
+  executionMode?: ToolExecutionMode;
   names?: string[];
   detail?: 'summary' | 'compact' | 'schema';
   listDomains?: boolean;
@@ -161,11 +162,18 @@ export function discoverHaiwellTools(input: DiscoverToolsInput = {}) {
 
   if (input.listDomains) {
     const counts: Record<string, number> = {};
+    const modeCounts: Record<ToolExecutionMode, number> = {
+      LIVE_HARDWARE: 0,
+      FILE_COMPILER: 0,
+      OFFLINE_WORKSPACE: 0,
+    };
     for (const item of index) {
       counts[item.tool.domain] = (counts[item.tool.domain] ?? 0) + 1;
+      modeCounts[item.tool.executionMode] = (modeCounts[item.tool.executionMode] ?? 0) + 1;
     }
     return {
       totalTools: index.length,
+      executionModeCounts: modeCounts,
       domains: Object.entries(DOMAIN_SUMMARIES).map(([domain, summary]) => ({
         domain,
         count: counts[domain] ?? 0,
@@ -189,6 +197,7 @@ export function discoverHaiwellTools(input: DiscoverToolsInput = {}) {
     for (const item of index) {
       if (input.domain && item.tool.domain !== input.domain) continue;
       if (input.safetyTier && item.tool.safetyTier !== input.safetyTier) continue;
+      if (input.executionMode && item.tool.executionMode !== input.executionMode) continue;
 
       if (qTokens.length === 0) {
         matched.push({ item, score: 1 });
@@ -224,6 +233,7 @@ export function discoverHaiwellTools(input: DiscoverToolsInput = {}) {
       name: item.tool.name,
       domain: item.tool.domain,
       tier: item.tool.safetyTier,
+      executionMode: item.tool.executionMode,
       summary: item.shortSummary,
     };
     if (detail === 'compact') {
@@ -795,6 +805,10 @@ export const GATEWAY_DISCOVER_SCHEMA = {
     ])
     .optional(),
   names: z.array(z.string()).max(10).optional().describe('Exact tool names to hydrate schemas for'),
+  executionMode: z
+    .enum(['LIVE_HARDWARE', 'FILE_COMPILER', 'OFFLINE_WORKSPACE'])
+    .optional()
+    .describe('Filter by LIVE_HARDWARE|FILE_COMPILER|OFFLINE_WORKSPACE'),
   detail: z.enum(['summary', 'compact', 'schema']).optional().describe('summary|compact|schema'),
   listDomains: z.boolean().optional().describe('List all 15 domains with counts'),
   limit: z.number().int().min(1).max(30).optional(),

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.YOUR_GITHUB_USERNAME/haiwell-cloud-scada-mcp",
+  "description": "Token-optimized MCP server for Haiwell Cloud SCADA Develop 3.50.x (.hwdev, .hwExport, ISA-101 HMI, IEC 61131-3, live Modbus TCP).",
+  "repository": {
+    "url": "https://github.com/YOUR_GITHUB_USERNAME/haiwell-cloud-scada-mcp",
+    "source": "github"
+  },
+  "version": "2.13.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "haiwell-cloud-scada-mcp",
+      "version": "2.13.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "HAIWELL_MCP_PROFILE",
+          "description": "Default tool profile exposed on tools/list: gateway (default, 3 meta-tools ~1K tokens), core, hmi, plc, iiot, or all.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "HAIWELL_LIVE_PLC_ALLOWLIST",
+          "description": "Comma-separated allowlist of PLC IPv4 hosts or CIDRs permitted for live Modbus TCP probes/writes (fail-closed if unset).",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "HAIWELL_APPROVAL_ADMIN_TOKEN",
+          "description": "Out-of-band operator Bearer token required to approve pending live PLC writes and hardware rollouts via /api/approvals/*.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "HAIWELL_MCP_AUTH_TOKEN",
+          "description": "Optional Bearer token protecting Streamable HTTP (/mcp, /api/rpc, /api/artifacts) endpoints when running with --http.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

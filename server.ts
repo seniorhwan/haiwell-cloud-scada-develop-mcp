@@ -35,6 +35,8 @@ import {
 import {
   buildProjectExportBundle,
   computeToolCatalogHash,
+  EXECUTION_MODE_DESCRIPTIONS,
+  getExecutionModeCounts,
   getToolsForProfile,
   HAIWELL_TOOLS,
   invokeHaiwellTool,
@@ -378,10 +380,12 @@ export function createApp(
         domains: HAIWELL_CAPABILITY_MATRIX.length,
         tools: profile === 'gateway' ? GATEWAY_TOOL_NAMES.length : getToolsForProfile(profile).length,
         totalToolsAllProfiles: HAIWELL_TOOLS.length,
+        executionModes: getExecutionModeCounts(HAIWELL_TOOLS),
         staticResources: HAIWELL_RESOURCES.length,
         resourceTemplates: HAIWELL_RESOURCE_TEMPLATES.length,
         prompts: HAIWELL_PROMPTS.length,
       },
+      executionModes: EXECUTION_MODE_DESCRIPTIONS,
     });
   });
 
@@ -536,6 +540,8 @@ export function createApp(
         transports: ['streamable-http', 'stdio'],
       },
       capabilities: HAIWELL_CAPABILITY_MATRIX,
+      executionModes: EXECUTION_MODE_DESCRIPTIONS,
+      executionModeCounts: getExecutionModeCounts(HAIWELL_TOOLS),
       tools,
       resources: HAIWELL_RESOURCES,
       resourceTemplates: HAIWELL_RESOURCE_TEMPLATES,
@@ -912,7 +918,12 @@ export function createApp(
   return app;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+const entryBase = process.argv[1] ? path.basename(process.argv[1]) : '';
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === __filename &&
+  (entryBase === 'server.ts' || entryBase === 'server.js')
+) {
   const app = createApp(defaultProjectStore);
   const httpServer = app.listen(PORT, '0.0.0.0', () => {
     console.log(

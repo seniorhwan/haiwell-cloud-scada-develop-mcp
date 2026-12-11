@@ -1,0 +1,222 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 600" width="1024" height="600">
+  <defs>
+    <marker id="pid-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+    </marker>
+    <clipPath id="clip_0_scr_packing_line_hdr_bg"><rect x="12" y="10" width="1000" height="40" /></clipPath>
+    <clipPath id="clip_1_scr_packing_line_st_card_0"><rect x="18" y="66" width="236" height="310" /></clipPath>
+    <clipPath id="clip_2_scr_packing_line_st_card_1"><rect x="394" y="66" width="236" height="310" /></clipPath>
+    <clipPath id="clip_3_scr_packing_line_st_card_2"><rect x="770" y="66" width="236" height="310" /></clipPath>
+    <clipPath id="clip_4_scr_packing_line_bot_panel"><rect x="18" y="392" width="988" height="134" /></clipPath>
+    <clipPath id="clip_5_scr_packing_line_hdr_estop"><rect x="708" y="15" width="138" height="30" /></clipPath>
+    <clipPath id="clip_6_scr_packing_line_hdr_clk"><rect x="862" y="20" width="140" height="20" /></clipPath>
+    <clipPath id="clip_7_scr_packing_line_st_0"><rect x="32" y="100" width="208" height="188" /></clipPath>
+    <clipPath id="clip_8_scr_packing_line_st_0_io_0"><rect x="28" y="308" width="65" height="54" /></clipPath>
+    <clipPath id="clip_9_scr_packing_line_st_0_io_1"><rect x="103" y="308" width="65" height="54" /></clipPath>
+    <clipPath id="clip_10_scr_packing_line_st_0_kpi"><rect x="178" y="306" width="65" height="56" /></clipPath>
+    <clipPath id="clip_11_scr_packing_line_conv_0"><rect x="266" y="196" width="116" height="40" /></clipPath>
+    <clipPath id="clip_12_scr_packing_line_st_1"><rect x="408" y="100" width="144" height="188" /></clipPath>
+    <clipPath id="clip_13_scr_packing_line_st_1_sec"><rect x="562" y="114" width="52" height="52" /></clipPath>
+    <clipPath id="clip_14_scr_packing_line_st_1_io_0"><rect x="404" y="308" width="65" height="54" /></clipPath>
+    <clipPath id="clip_15_scr_packing_line_st_1_io_1"><rect x="479" y="308" width="65" height="54" /></clipPath>
+    <clipPath id="clip_16_scr_packing_line_st_1_kpi"><rect x="554" y="306" width="65" height="56" /></clipPath>
+    <clipPath id="clip_17_scr_packing_line_conv_1"><rect x="642" y="196" width="116" height="40" /></clipPath>
+    <clipPath id="clip_18_scr_packing_line_st_2"><rect x="784" y="100" width="208" height="188" /></clipPath>
+    <clipPath id="clip_19_scr_packing_line_st_2_io_0"><rect x="780" y="308" width="65" height="54" /></clipPath>
+    <clipPath id="clip_20_scr_packing_line_st_2_io_1"><rect x="855" y="308" width="65" height="54" /></clipPath>
+    <clipPath id="clip_21_scr_packing_line_st_2_kpi"><rect x="930" y="306" width="65" height="56" /></clipPath>
+    <clipPath id="clip_22_scr_packing_line_qc_0"><rect x="30" y="428" width="80" height="84" /></clipPath>
+    <clipPath id="clip_23_scr_packing_line_qc_1"><rect x="130" y="428" width="80" height="84" /></clipPath>
+    <clipPath id="clip_24_scr_packing_line_qc_2"><rect x="230" y="428" width="80" height="84" /></clipPath>
+    <clipPath id="clip_25_scr_packing_line_br_0"><rect x="338" y="438" width="151" height="66" /></clipPath>
+    <clipPath id="clip_26_scr_packing_line_br_1"><rect x="505" y="438" width="151" height="66" /></clipPath>
+    <clipPath id="clip_27_scr_packing_line_br_2"><rect x="672" y="438" width="151" height="66" /></clipPath>
+    <clipPath id="clip_28_scr_packing_line_br_3"><rect x="839" y="438" width="151" height="66" /></clipPath>
+    <clipPath id="clip_29_scr_packing_line_nav_0"><rect x="16" y="542" width="239" height="42" /></clipPath>
+    <clipPath id="clip_30_scr_packing_line_nav_1"><rect x="267" y="542" width="239" height="42" /></clipPath>
+    <clipPath id="clip_31_scr_packing_line_nav_2"><rect x="518" y="542" width="239" height="42" /></clipPath>
+    <clipPath id="clip_32_scr_packing_line_nav_3"><rect x="769" y="542" width="239" height="42" /></clipPath>
+  </defs>
+  <title>Assembly_Line_Flow</title>
+  <rect width="100%" height="100%" fill="#0F172A" />
+  <g id="scr_packing_line_pipe_0" data-type="PIPELINE" data-from="scr_packing_line_st_card_0" data-to="scr_packing_line_st_card_1" data-fluid="TRANSFER">
+    <polyline points="256,158 392,158" fill="none" stroke="#0F766E" stroke-width="3" stroke-linejoin="round" marker-end="url(#pid-arrow)" />
+    <rect x="282" y="142" width="84" height="16" rx="2" fill="#1E293B" fill-opacity="0.94" stroke="#334155" stroke-width="0.75" />
+    <text x="324" y="153" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="#F8FAFC">CONV-12</text>
+  </g>
+  <g id="scr_packing_line_pipe_1" data-type="PIPELINE" data-from="scr_packing_line_st_card_1" data-to="scr_packing_line_st_card_2" data-fluid="TRANSFER">
+    <polyline points="632,158 768,158" fill="none" stroke="#0F766E" stroke-width="3" stroke-linejoin="round" marker-end="url(#pid-arrow)" />
+    <rect x="658" y="142" width="84" height="16" rx="2" fill="#1E293B" fill-opacity="0.94" stroke="#334155" stroke-width="0.75" />
+    <text x="700" y="153" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="#F8FAFC">CONV-23</text>
+  </g>
+  <g id="scr_packing_line_hdr_bg" data-type="GROUP_PANEL" data-tag="">
+    <rect x="10" y="8" width="1004" height="44" rx="4" fill="#020617" stroke="#1E293B" stroke-width="1.25" />
+    <text x="24" y="35" font-family="IBM Plex Sans, sans-serif" font-size="14" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_0_scr_packing_line_hdr_bg)">DISCRETE ASSEMBLY CELL #4 — MULTI-STATION FLOW</text>
+  </g>
+  <g id="scr_packing_line_st_card_0" data-type="GROUP_PANEL" data-tag="">
+    <rect x="16" y="64" width="240" height="314" rx="4" fill="#1E293B" stroke="#334155" stroke-width="1.25" />
+    <rect x="16" y="64" width="240" height="28" rx="4" fill="#334155" />
+    <rect x="16" y="86" width="240" height="6" fill="#334155" />
+    <text x="26" y="82" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_1_scr_packing_line_st_card_0)">ST-01 INFEED</text>
+  </g>
+  <g id="scr_packing_line_st_card_1" data-type="GROUP_PANEL" data-tag="">
+    <rect x="392" y="64" width="240" height="314" rx="4" fill="#1E293B" stroke="#334155" stroke-width="1.25" />
+    <rect x="392" y="64" width="240" height="28" rx="4" fill="#334155" />
+    <rect x="392" y="86" width="240" height="6" fill="#334155" />
+    <text x="402" y="82" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_2_scr_packing_line_st_card_1)">ST-02 SERVO PRESS</text>
+  </g>
+  <g id="scr_packing_line_st_card_2" data-type="GROUP_PANEL" data-tag="">
+    <rect x="768" y="64" width="240" height="314" rx="4" fill="#1E293B" stroke="#334155" stroke-width="1.25" />
+    <rect x="768" y="64" width="240" height="28" rx="4" fill="#334155" />
+    <rect x="768" y="86" width="240" height="6" fill="#334155" />
+    <text x="778" y="82" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_3_scr_packing_line_st_card_2)">ST-03 VISION QC</text>
+  </g>
+  <g id="scr_packing_line_bot_panel" data-type="GROUP_PANEL" data-tag="">
+    <rect x="16" y="390" width="992" height="138" rx="4" fill="#1E293B" stroke="#334155" stroke-width="1.25" />
+    <rect x="16" y="390" width="992" height="22" rx="4" fill="#334155" />
+    <rect x="16" y="406" width="992" height="6" fill="#334155" />
+    <text x="26" y="405" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_4_scr_packing_line_bot_panel)">LINE INTERLOCK &amp; QUICK CONTROL</text>
+  </g>
+  <g id="scr_packing_line_hdr_estop" data-type="BIT_LAMP" data-tag="EStop_Line">
+    <circle cx="725" cy="30" r="13" fill="#DC2626" stroke="#475569" stroke-width="1.5" />
+    <text x="746" y="34" text-anchor="start" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_5_scr_packing_line_hdr_estop)">E-STOP OK</text>
+  </g>
+  <g id="scr_packing_line_hdr_clk" data-type="LABEL" data-tag="">
+    <rect x="860" y="18" width="144" height="24" rx="3" fill="#020617" />
+    <text x="1000" y="35" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="700" fill="#38BDF8" clip-path="url(#clip_6_scr_packing_line_hdr_clk)">12:00:00</text>
+  </g>
+  <g id="scr_packing_line_st_0" data-type="ACTUATOR" data-tag="ST1_Infeed_OK">
+    <rect x="30" y="98" width="212" height="192" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="40" y="116" font-family="IBM Plex Sans, sans-serif" font-size="11.5" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_7_scr_packing_line_st_0)">ST-01 INFEED</text>
+    <text x="40" y="140" font-family="IBM Plex Mono, monospace" font-size="12" fill="#CBD5E1" clip-path="url(#clip_7_scr_packing_line_st_0)">true</text>
+    <rect x="196" y="182" width="24" height="24" rx="3" fill="#0F172A" stroke="#16A34A" stroke-width="1.75" />
+    <circle cx="208" cy="194" r="5" fill="#16A34A" />
+  </g>
+  <g id="scr_packing_line_st_0_io_0" data-type="BIT_LAMP" data-tag="ST1_Infeed_OK">
+    <circle cx="61" cy="325" r="17" fill="#16A34A" stroke="#475569" stroke-width="1.5" />
+    <text x="61" y="359" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_8_scr_packing_line_st_0_io_0)">READY</text>
+  </g>
+  <g id="scr_packing_line_st_0_io_1" data-type="BIT_LAMP" data-tag="ST1_Part_Sensor">
+    <circle cx="136" cy="325" r="17" fill="#16A34A" stroke="#475569" stroke-width="1.5" />
+    <text x="136" y="359" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_9_scr_packing_line_st_0_io_1)">PART IN</text>
+  </g>
+  <g id="scr_packing_line_st_0_kpi" data-type="NUMERIC_DISPLAY" data-tag="ST1_Cycle_ms">
+    <text x="178" y="317" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#CBD5E1" clip-path="url(#clip_10_scr_packing_line_st_0_kpi)">CYCLE</text>
+    <rect x="176" y="322" width="69" height="42" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="211" y="348" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_10_scr_packing_line_st_0_kpi)">1.42 s</text>
+  </g>
+  <g id="scr_packing_line_conv_0" data-type="CONVEYOR" data-tag="Conv_12_Run">
+    <rect x="264" y="194" width="120" height="44" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="274" y="212" font-family="IBM Plex Sans, sans-serif" font-size="11.5" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_11_scr_packing_line_conv_0)">CONV-12</text>
+    <text x="274" y="228" font-family="IBM Plex Mono, monospace" font-size="12" fill="#CBD5E1" clip-path="url(#clip_11_scr_packing_line_conv_0)">true</text>
+    <rect x="334" y="211" width="32" height="10" rx="5" fill="#334155" stroke="#16A34A" stroke-width="1.5" />
+    <circle cx="340" cy="216" r="2.5" fill="#16A34A" />
+    <circle cx="360" cy="216" r="2.5" fill="#16A34A" />
+  </g>
+  <g id="scr_packing_line_st_1" data-type="ACTUATOR" data-tag="ST2_Press_Ready">
+    <rect x="406" y="98" width="148" height="192" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="416" y="116" font-family="IBM Plex Sans, sans-serif" font-size="8.5" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_12_scr_packing_line_st_1)">ST-02 SERVO PRESS</text>
+    <text x="416" y="140" font-family="IBM Plex Mono, monospace" font-size="12" fill="#CBD5E1" clip-path="url(#clip_12_scr_packing_line_st_1)">true</text>
+    <rect x="508" y="182" width="24" height="24" rx="3" fill="#0F172A" stroke="#16A34A" stroke-width="1.75" />
+    <circle cx="520" cy="194" r="5" fill="#16A34A" />
+  </g>
+  <g id="scr_packing_line_st_1_sec" data-type="ACTUATOR" data-tag="">
+    <rect x="560" y="112" width="56" height="56" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="570" y="130" font-family="IBM Plex Sans, sans-serif" font-size="11.5" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_13_scr_packing_line_st_1_sec)">Aux</text>
+    <text x="570" y="154" font-family="IBM Plex Mono, monospace" font-size="12" fill="#CBD5E1" clip-path="url(#clip_13_scr_packing_line_st_1_sec)">--</text>
+    <rect x="570" y="128" width="24" height="24" rx="3" fill="#0F172A" stroke="#475569" stroke-width="1.75" />
+    <circle cx="582" cy="140" r="5" fill="#94A3B8" />
+  </g>
+  <g id="scr_packing_line_st_1_io_0" data-type="BIT_LAMP" data-tag="ST2_Press_Ready">
+    <circle cx="437" cy="325" r="17" fill="#16A34A" stroke="#475569" stroke-width="1.5" />
+    <text x="437" y="359" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_14_scr_packing_line_st_1_io_0)">PRESS OK</text>
+  </g>
+  <g id="scr_packing_line_st_1_io_1" data-type="BIT_LAMP" data-tag="ST2_Torque_OK">
+    <circle cx="512" cy="325" r="17" fill="#16A34A" stroke="#475569" stroke-width="1.5" />
+    <text x="512" y="359" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_15_scr_packing_line_st_1_io_1)">TORQUE OK</text>
+  </g>
+  <g id="scr_packing_line_st_1_kpi" data-type="NUMERIC_DISPLAY" data-tag="ST2_Cycle_ms">
+    <text x="554" y="317" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#CBD5E1" clip-path="url(#clip_16_scr_packing_line_st_1_kpi)">CYCLE</text>
+    <rect x="552" y="322" width="69" height="42" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="587" y="348" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_16_scr_packing_line_st_1_kpi)">1.58 s</text>
+  </g>
+  <g id="scr_packing_line_conv_1" data-type="CONVEYOR" data-tag="Conv_23_Run">
+    <rect x="640" y="194" width="120" height="44" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="650" y="212" font-family="IBM Plex Sans, sans-serif" font-size="11.5" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_17_scr_packing_line_conv_1)">CONV-23</text>
+    <text x="650" y="228" font-family="IBM Plex Mono, monospace" font-size="12" fill="#CBD5E1" clip-path="url(#clip_17_scr_packing_line_conv_1)">true</text>
+    <rect x="710" y="211" width="32" height="10" rx="5" fill="#334155" stroke="#16A34A" stroke-width="1.5" />
+    <circle cx="716" cy="216" r="2.5" fill="#16A34A" />
+    <circle cx="736" cy="216" r="2.5" fill="#16A34A" />
+  </g>
+  <g id="scr_packing_line_st_2" data-type="ACTUATOR" data-tag="ST3_Vision_Pass">
+    <rect x="782" y="98" width="212" height="192" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="792" y="116" font-family="IBM Plex Sans, sans-serif" font-size="11.5" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_18_scr_packing_line_st_2)">ST-03 VISION QC</text>
+    <text x="792" y="140" font-family="IBM Plex Mono, monospace" font-size="12" fill="#CBD5E1" clip-path="url(#clip_18_scr_packing_line_st_2)">true</text>
+    <rect x="948" y="182" width="24" height="24" rx="3" fill="#0F172A" stroke="#16A34A" stroke-width="1.75" />
+    <circle cx="960" cy="194" r="5" fill="#16A34A" />
+  </g>
+  <g id="scr_packing_line_st_2_io_0" data-type="BIT_LAMP" data-tag="ST3_Vision_Pass">
+    <circle cx="813" cy="325" r="17" fill="#16A34A" stroke="#475569" stroke-width="1.5" />
+    <text x="813" y="359" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_19_scr_packing_line_st_2_io_0)">PASS</text>
+  </g>
+  <g id="scr_packing_line_st_2_io_1" data-type="BIT_LAMP" data-tag="ST3_Reject_Full">
+    <circle cx="888" cy="325" r="17" fill="#64748B" stroke="#475569" stroke-width="1.5" />
+    <text x="888" y="359" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_20_scr_packing_line_st_2_io_1)">BIN FULL</text>
+  </g>
+  <g id="scr_packing_line_st_2_kpi" data-type="NUMERIC_DISPLAY" data-tag="ST3_Cycle_ms">
+    <text x="930" y="317" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#CBD5E1" clip-path="url(#clip_21_scr_packing_line_st_2_kpi)">CYCLE</text>
+    <rect x="928" y="322" width="69" height="42" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="963" y="348" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_21_scr_packing_line_st_2_kpi)">1.36 s</text>
+  </g>
+  <g id="scr_packing_line_qc_0" data-type="BIT_BUTTON" data-tag="Line_Auto_Run">
+    <circle cx="70" cy="460" r="32" fill="#16A34A" stroke="#475569" stroke-width="2" />
+    <circle cx="70" cy="460" r="21" fill="#16A34A" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5" />
+    <text x="70" y="509" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_22_scr_packing_line_qc_0)">AUTO RUN</text>
+  </g>
+  <g id="scr_packing_line_qc_1" data-type="BIT_BUTTON" data-tag="Line_Cycle_Hold">
+    <circle cx="170" cy="460" r="32" fill="#D97706" stroke="#475569" stroke-width="2" />
+    <circle cx="170" cy="460" r="21" fill="#D97706" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5" />
+    <text x="170" y="509" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_23_scr_packing_line_qc_1)">CYCLE HOLD</text>
+  </g>
+  <g id="scr_packing_line_qc_2" data-type="BIT_BUTTON" data-tag="Fault_Reset">
+    <circle cx="270" cy="460" r="32" fill="#2563EB" stroke="#475569" stroke-width="2" />
+    <circle cx="270" cy="460" r="21" fill="#2563EB" fill-opacity="0.85" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5" />
+    <text x="270" y="509" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_24_scr_packing_line_qc_2)">FAULT RESET</text>
+  </g>
+  <g id="scr_packing_line_br_0" data-type="NUMERIC_DISPLAY" data-tag="Good_Count">
+    <text x="338" y="449" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#CBD5E1" clip-path="url(#clip_25_scr_packing_line_br_0)">GOOD PARTS</text>
+    <rect x="336" y="454" width="155" height="52" rx="4" fill="#0C4A6E" stroke="#38BDF8" stroke-width="1.25" />
+    <text x="414" y="486" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="16" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_25_scr_packing_line_br_0)">14820 pcs</text>
+  </g>
+  <g id="scr_packing_line_br_1" data-type="NUMERIC_DISPLAY" data-tag="Reject_Count">
+    <text x="505" y="449" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#CBD5E1" clip-path="url(#clip_26_scr_packing_line_br_1)">REJECTS</text>
+    <rect x="503" y="454" width="155" height="52" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="581" y="485" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_26_scr_packing_line_br_1)">37 pcs</text>
+  </g>
+  <g id="scr_packing_line_br_2" data-type="NUMERIC_DISPLAY" data-tag="Line_OEE_Pct">
+    <text x="672" y="449" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#CBD5E1" clip-path="url(#clip_27_scr_packing_line_br_2)">LINE OEE</text>
+    <rect x="670" y="454" width="155" height="52" rx="4" fill="#0C4A6E" stroke="#38BDF8" stroke-width="1.25" />
+    <text x="748" y="486" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="16" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_27_scr_packing_line_br_2)">92.4 %</text>
+  </g>
+  <g id="scr_packing_line_br_3" data-type="NUMERIC_DISPLAY" data-tag="Throughput_PPM">
+    <text x="839" y="449" font-family="IBM Plex Sans, sans-serif" font-size="10" font-weight="700" fill="#CBD5E1" clip-path="url(#clip_28_scr_packing_line_br_3)">RATE</text>
+    <rect x="837" y="454" width="155" height="52" rx="4" fill="#1E293B" stroke="#475569" stroke-width="1.25" />
+    <text x="915" y="485" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_28_scr_packing_line_br_3)">38 ppm</text>
+  </g>
+  <g id="scr_packing_line_nav_0" data-type="NAV_BAR" data-tag="">
+    <rect x="14" y="540" width="243" height="46" rx="4" fill="#0369A1" stroke="#0F172A" stroke-width="1" />
+    <text x="136" y="567" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_29_scr_packing_line_nav_0)">LINE FLOW</text>
+  </g>
+  <g id="scr_packing_line_nav_1" data-type="NAV_BAR" data-tag="">
+    <rect x="265" y="540" width="243" height="46" rx="4" fill="#1E293B" stroke="#0F172A" stroke-width="1" />
+    <text x="387" y="567" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_30_scr_packing_line_nav_1)">ST-01 I/O</text>
+  </g>
+  <g id="scr_packing_line_nav_2" data-type="NAV_BAR" data-tag="">
+    <rect x="516" y="540" width="243" height="46" rx="4" fill="#1E293B" stroke="#0F172A" stroke-width="1" />
+    <text x="638" y="567" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_31_scr_packing_line_nav_2)">ST-02 I/O</text>
+  </g>
+  <g id="scr_packing_line_nav_3" data-type="NAV_BAR" data-tag="">
+    <rect x="767" y="540" width="243" height="46" rx="4" fill="#1E293B" stroke="#0F172A" stroke-width="1" />
+    <text x="889" y="567" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12" font-weight="700" fill="#F8FAFC" clip-path="url(#clip_32_scr_packing_line_nav_3)">ALARMS</text>
+  </g>
+</svg>

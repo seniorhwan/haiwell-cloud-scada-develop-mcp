@@ -11,7 +11,7 @@ import { compileFullOpenProjectBridge } from './hmiSpatialEngine';
 import { SERVER_VERSION } from './version';
 
 test('v2.10.0: haiwell_project_export_hwexport generates valid <HwExportModel> XML with PNG MD5 integrity and SVG documents', async () => {
-  assert.equal(SERVER_VERSION, '2.12.0');
+  assert.equal(SERVER_VERSION, '2.13.0');
   const store = new HaiwellProjectStore();
   await invokeHaiwellTool(
     'haiwell_project_create',

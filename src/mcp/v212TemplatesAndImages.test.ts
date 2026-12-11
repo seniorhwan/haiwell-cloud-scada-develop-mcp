@@ -13,7 +13,7 @@ import { generateLedLampPng, generatePushbuttonPng } from './hwPngIcons';
 import { SERVER_VERSION } from './version';
 
 test('v2.12.0: Hard-coded HMI templates instantiate with 0 collisions/OOB at 1024x600 & 800x480 and emit image-backed BitSw/BitLamp', async () => {
-  assert.equal(SERVER_VERSION, '2.12.0');
+  assert.equal(SERVER_VERSION, '2.13.0');
 
   // 1. PNG icon generator produces distinct valid 96x96 PNGs with deterministic MD5s
   const btn0 = generatePushbuttonPng('#16A34A', false);
