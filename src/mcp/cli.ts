@@ -12,16 +12,15 @@
 import 'dotenv/config';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createApp } from '../../server';
 import { createHaiwellMcpServer } from './createMcpServer';
 import { GATEWAY_TOOL_NAMES } from './gatewayEngine';
 import { defaultProjectStore } from './projectStore';
 import { HAIWELL_PROMPTS, HAIWELL_RESOURCES } from './resourcesAndPrompts';
+import { connectStdioDualSpec } from './stdioDualSpec';
 import {
   getToolsForProfile,
   HAIWELL_TOOLS,
-  normalizeAgentArgs,
   resolveToolProfile,
   type ToolProfile,
 } from './toolRegistry';
@@ -159,28 +158,14 @@ async function runCli(argv: string[]): Promise<void> {
   }
 
   const server = createHaiwellMcpServer(defaultProjectStore, opts.profile);
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-
-  const origOnMessage = transport.onmessage;
-  if (origOnMessage) {
-    transport.onmessage = (message) => {
-      if (message && typeof message === 'object' && 'method' in message && message.method === 'tools/call') {
-        const req = message as { params?: { arguments?: unknown } };
-        if (req.params && req.params.arguments !== undefined) {
-          req.params = { ...req.params, arguments: normalizeAgentArgs(req.params.arguments) };
-        }
-      }
-      origOnMessage(message);
-    };
-  }
+  await connectStdioDualSpec(server, opts.profile);
 
   const toolSummary =
     opts.profile === 'gateway'
       ? `${GATEWAY_TOOL_NAMES.length} gateway meta-tools over ${HAIWELL_TOOLS.length} Haiwell tools`
       : `${getToolsForProfile(opts.profile).length} tools`;
   console.error(
-    `[haiwell-cloud-scada-mcp] v${SERVER_VERSION} stdio transport ready (profile=${opts.profile}, ${toolSummary}, ${HAIWELL_RESOURCES.length} resources, ${HAIWELL_PROMPTS.length} prompts)`
+    `[haiwell-cloud-scada-mcp] v${SERVER_VERSION} stdio transport ready (MCP 2026-07-28 & 2025-03-26, profile=${opts.profile}, ${toolSummary}, ${HAIWELL_RESOURCES.length} resources, ${HAIWELL_PROMPTS.length} prompts)`
   );
 }
 

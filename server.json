@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.YOUR_GITHUB_USERNAME/haiwell-cloud-scada-mcp",
-  "description": "Token-optimized MCP server for Haiwell Cloud SCADA Develop 3.50.x (.hwdev, .hwExport, ISA-101 HMI, IEC 61131-3, live Modbus TCP).",
+  "description": "Token-optimized dual-spec MCP (2026-07-28 & 2025-03-26) server for Haiwell Cloud SCADA Develop 3.50.x (.hwdev, .hwExport, ISA-101 HMI preview, IEC 61131-3, live Modbus TCP).",
   "repository": {
     "url": "https://github.com/YOUR_GITHUB_USERNAME/haiwell-cloud-scada-mcp",
     "source": "github"
   },
-  "version": "2.13.0",
+  "version": "2.14.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "haiwell-cloud-scada-mcp",
-      "version": "2.13.0",
+      "version": "2.14.0",
       "transport": {
         "type": "stdio"
       },

@@ -1,18 +1,21 @@
 ---
 name: haiwell-cloud-scada-develop
-version: 2.13.0
-description: Headless Model Context Protocol (MCP 2025-03-26) server (v2.13.0) for Haiwell Cloud SCADA Develop. Exposes 75 strictly validated tools across 15 domains for AI agents in VS Code, Google Antigravity, Claude Code, and Codex.
+version: 2.14.0
+description: Dual-spec Model Context Protocol (MCP 2026-07-28 & 2025-03-26) server (v2.14.0) for Haiwell Cloud SCADA Develop. Exposes 75 strictly validated tools across 15 domains with inline HMI MCP App preview, stateless MRTR elicitation, and .mcpb desktop packaging.
 transports:
   - streamable-http: POST http://localhost:3000/mcp
   - stdio: npx -y haiwell-cloud-scada-mcp
 ---
 
-# Haiwell Cloud SCADA Develop — Headless MCP Agent Skill (v2.13.0)
+# Haiwell Cloud SCADA Develop — Headless MCP Agent Skill (v2.14.0)
+
+> For lightweight on-demand loading in Agent Skills-compatible clients, use `skills/haiwell-scada/SKILL.md` with focused `references/` playbooks.
 
 ## Endpoints (Headless — Zero UI)
-- `GET /` — Machine-readable JSON server discovery (includes `executionModes` breakdown: 11 `LIVE_HARDWARE`, 22 `FILE_COMPILER`, 42 `OFFLINE_WORKSPACE`)
-- `POST /mcp` — MCP 2025-03-26 Streamable HTTP (JSON-RPC 2.0; defaults to ultra-cheap `profile=gateway` with 3 meta-tools ~1K tokens; supports `?profile=gateway|core|hmi|plc|iiot|all`)
-- `npx -y haiwell-cloud-scada-mcp` (or `npx tsx src/mcp/stdio.ts`) — Local stdio MCP subprocess transport (`--http` starts Streamable HTTP)
+- `GET /` — Machine-readable JSON server discovery (includes `executionModes` breakdown: 11 `LIVE_HARDWARE`, 22 `FILE_COMPILER`, 42 `OFFLINE_WORKSPACE` and `supportedMcpVersions: ["2026-07-28", "2025-03-26"]`)
+- `POST /mcp` — Dual-spec MCP `2026-07-28` (`server/discover`, per-request `_meta`, `resultType`, MRTR elicitation) & `2025-03-26` Streamable HTTP (defaults to ultra-cheap `profile=gateway` with 3 meta-tools ~1K tokens; supports `?profile=gateway|core|hmi|plc|iiot|all`)
+- `npx -y haiwell-cloud-scada-mcp` (or `.mcpb` one-click bundle via `npm run build:mcpb`) — Local stdio MCP subprocess transport (`--http` starts Streamable HTTP; strict `stderr`-only logging)
+- `ui://haiwell/hmi-preview` — Sandboxed inline MCP App HTML viewer for interactive HMI SVG zoom and PLC tag inspection
 - `POST /api/rpc` — Direct single or sequential batch tool invocation (supports `?profile=gateway|core|hmi|plc|iiot|all`)
 - `GET /api/artifacts` | `GET /api/artifacts/:artifactId` — Content-addressed spilled artifact downloads & line-sliced pagination
 - `GET /llms.txt` | `GET /openapi.json` | `GET /api/manifest` | `GET /api/skills/{vscode|antigravity|claude-code|codex}`

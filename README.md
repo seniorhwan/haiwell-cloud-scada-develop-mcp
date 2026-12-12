@@ -4,12 +4,12 @@
 
 **Build, audit, simulate, compile, and safely commission Haiwell HMI / Cloud SCADA projects with AI agents — using 97.4% fewer tokens.**
 
-[![Version](https://img.shields.io/badge/version-2.13.0-0f172a?style=flat-square)](./package.json)
-[![MCP](https://img.shields.io/badge/MCP-2025--03--26-2563eb?style=flat-square)](https://modelcontextprotocol.io)
+[![Version](https://img.shields.io/badge/version-2.14.0-0f172a?style=flat-square)](./package.json)
+[![MCP](https://img.shields.io/badge/MCP-2026--07--28%20%7C%202025--03--26-2563eb?style=flat-square)](https://modelcontextprotocol.io)
 [![Node](https://img.shields.io/badge/node-%3E%3D20.0.0-16a34a?style=flat-square)](./package.json)
 [![License](https://img.shields.io/badge/license-MIT-475569?style=flat-square)](./LICENSE)
 
-**English** | [简体中文](./README.zh-CN.md) | [Agent Skill](./SKILL.md) | [Publishing Guide](./docs/PUBLISHING.md)
+**English** | [简体中文](./README.zh-CN.md) | [Modular Agent Skill](./skills/haiwell-scada/SKILL.md) | [Publishing Guide](./docs/PUBLISHING.md)
 
 </div>
 
@@ -43,13 +43,20 @@ Most MCP servers wrap REST docs or dump 40K+ tokens of unvalidated JSON schemas 
 - **`ProjectSymbolText` (`DicSymTxt`) Runtime Overwrite Guard**: Excludes live dynamic widgets (`NumShowIput`, `TxtShowIput`, `Clock4`, `HWClock4`) from static language tables and strips `cst="0"` so Haiwell's `returnProjectLang` never resets live PLC readouts back to `"0"` or `"---"` on screen switch.
 - **Embedded Linux `TxtBlock` Surface-Aware Rendering**: Haiwell Linux panels ignore `fill-opacity="0"` on `<textBlock>` and paint opaque backgrounds. Our `.hwExport` compiler computes each widget's true enclosing surface color (`GROUP_PANEL` header/body, `STATION` header `#334155`, dark banners, canvas) so labels never render as white patches over dark panels.
 - **97.4% Upfront Token Reduction**: Defaults to an ultra-cheap **3-tool Gateway (`~1,063 tokens`)** with on-demand schema discovery, single-turn declarative DAG / sandboxed JS batching (`haiwell_execute`), and artifact spilling (`haiwell://artifact/<id>`) instead of dumping megabytes of XML/SVG into context.
+- **Dual-Spec MCP `2026-07-28` + `2025-03-26` Native**: Stateless `server/discover` & per-request `_meta` negotiation on both HTTP and stdio, concise human/LLM-readable summaries paired with typed `structuredContent`, inline MCP App (`ui://haiwell/hmi-preview`) for interactive HMI SVG zoom & PLC tag inspection, stateless MRTR elicitation (form mode for PLC/project setup; URL mode for out-of-band OT approvals), one-click `.mcpb` desktop bundle (`npm run build:mcpb`), and modular Agent Skills (`skills/haiwell-scada/`).
 - **Cryptographic Human-Approval Gate for Live OT Actions**: Live Modbus TCP writes and hardware deployment rollouts never execute blindly from an LLM turn — they emit a SHA-256 payload-bound challenge requiring an out-of-band single-use human approval token.
 
 ---
 
 ## 60-Second Quickstart
 
-Run via `npx` (defaults to local `stdio` transport on the ultra-cheap 3-tool `gateway` profile):
+**Option 1 — One-Click Desktop Bundle (`.mcpb` for Claude Desktop):**
+
+```bash
+npm run build:mcpb   # Generates dist/haiwell-cloud-scada-mcp.mcpb with guided user_config UI
+```
+
+**Option 2 — `npx` CLI** (defaults to local `stdio` transport on the ultra-cheap 3-tool `gateway` profile):
 
 ```bash
 npx -y haiwell-cloud-scada-mcp

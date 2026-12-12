@@ -20,7 +20,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { createHaiwellMcpServer } from './src/mcp/createMcpServer';
+import { createHaiwellMcpServer, getMcpServerInstructions } from './src/mcp/createMcpServer';
+import {
+  buildServerDiscoverResult,
+  decorate2026JsonRpcResponse,
+  evaluatePostCallUrlElicitation,
+  evaluatePreCallElicitation,
+  extractMcpRequestContext,
+  MCP_SUPPORTED_VERSIONS,
+} from './src/mcp/mcp2026Protocol';
 import { defaultProjectStore, type HaiwellProjectStore } from './src/mcp/projectStore';
 import { SERVER_VERSION } from './src/mcp/version';
 import {
@@ -340,7 +348,7 @@ export function createApp(
       service: 'haiwell-cloud-scada-mcp',
       version: SERVER_VERSION,
       mode: 'headless-machine-readable-only',
-      protocol: 'MCP 2025-03-26',
+      protocol: 'MCP 2026-07-28 / 2025-03-26',
       profile,
       catalogSha256: computeProfileHash(profile),
       availableProfiles: ['gateway', 'core', 'hmi', 'plc', 'iiot', 'all'],
@@ -353,11 +361,14 @@ export function createApp(
         idempotencyAndOptimisticLocking: true,
         tokenOptimizedGatewayDefault: true,
         artifactSpilloverEnabled: true,
+        supportedMcpVersions: [...MCP_SUPPORTED_VERSIONS],
+        mcpAppsPreview: true,
+        mrtrElicitation: true,
       },
       transports: {
         streamableHttp: `POST ${baseUrl}/mcp`,
         scopedProfiles: `POST ${baseUrl}/mcp?profile=gateway|core|hmi|plc|iiot|all`,
-        stdio: 'npx tsx src/mcp/stdio.ts',
+        stdio: 'npx -y haiwell-cloud-scada-mcp',
       },
       endpoints: {
         mcp: `${baseUrl}/mcp`,
@@ -404,11 +415,32 @@ export function createApp(
       return;
     }
 
+    const reqCtx = extractMcpRequestContext(
+      Array.isArray(req.body) ? req.body[0] : req.body,
+      req.headers['mcp-protocol-version']
+    );
+    const profile = resolveToolProfile(
+      typeof req.query.profile === 'string' ? req.query.profile : process.env.HAIWELL_MCP_PROFILE
+    );
+    const baseUrl = getBaseUrl(req);
+
     // Handle pure JSON-RPC notifications (no "id", e.g., notifications/initialized) with 202 Accepted cleanly
     if (!Array.isArray(req.body) && req.body.id === undefined && typeof req.body.method === 'string' && req.body.method.startsWith('notifications/')) {
-      res.setHeader('Mcp-Protocol-Version', '2025-03-26');
+      res.setHeader('Mcp-Protocol-Version', reqCtx.protocolVersion);
       res.setHeader('X-Execution-Time-Ms', (performance.now() - start).toFixed(3));
       res.status(202).end();
+      return;
+    }
+
+    // Native MCP 2026-07-28 stateless server/discover endpoint
+    if (!Array.isArray(req.body) && req.body.method === 'server/discover') {
+      res.setHeader('Mcp-Protocol-Version', reqCtx.protocolVersion);
+      res.setHeader('X-Execution-Time-Ms', (performance.now() - start).toFixed(3));
+      res.json({
+        jsonrpc: '2.0',
+        id: req.body.id ?? null,
+        result: buildServerDiscoverResult(profile, getMcpServerInstructions(profile)),
+      });
       return;
     }
 
@@ -437,30 +469,187 @@ export function createApp(
       }
       return msg;
     };
-    const normalizedBody = Array.isArray(req.body) ? req.body.map(normalizeRpcMessage) : normalizeRpcMessage(req.body);
+    let normalizedBody = Array.isArray(req.body) ? req.body.map(normalizeRpcMessage) : normalizeRpcMessage(req.body);
 
-    const profile = resolveToolProfile(
-      typeof req.query.profile === 'string' ? req.query.profile : process.env.HAIWELL_MCP_PROFILE
-    );
+    // Stateless 2026-07-28 MRTR Pre-Call Form Elicitation (non-sensitive industrial setup only)
+    if (
+      reqCtx.is2026 &&
+      !Array.isArray(normalizedBody) &&
+      normalizedBody &&
+      typeof normalizedBody === 'object' &&
+      (normalizedBody as Record<string, unknown>).method === 'tools/call'
+    ) {
+      const rpcObj = normalizedBody as Record<string, unknown>;
+      const params = (rpcObj.params ?? {}) as Record<string, unknown>;
+      if (typeof params.name === 'string') {
+        const elicit = evaluatePreCallElicitation(
+          params.name,
+          (params.arguments && typeof params.arguments === 'object'
+            ? (params.arguments as Record<string, unknown>)
+            : {}),
+          reqCtx
+        );
+        if (elicit.action === 'elicit' && elicit.inputRequiredResult) {
+          res.setHeader('Mcp-Protocol-Version', reqCtx.protocolVersion);
+          res.setHeader('X-Execution-Time-Ms', (performance.now() - start).toFixed(3));
+          res.json({
+            jsonrpc: '2.0',
+            id: rpcObj.id ?? null,
+            result: elicit.inputRequiredResult,
+          });
+          return;
+        }
+        if (elicit.action === 'cancelled') {
+          res.setHeader('Mcp-Protocol-Version', reqCtx.protocolVersion);
+          res.setHeader('X-Execution-Time-Ms', (performance.now() - start).toFixed(3));
+          res.json(
+            decorate2026JsonRpcResponse(
+              {
+                jsonrpc: '2.0',
+                id: rpcObj.id ?? null,
+                result: {
+                  isError: false,
+                  content: [{ type: 'text', text: elicit.cancelMessage ?? 'Action cancelled.' }],
+                  structuredContent: { ok: false, cancelled: true, message: elicit.cancelMessage },
+                },
+              },
+              reqCtx.protocolVersion
+            )
+          );
+          return;
+        }
+        normalizedBody = {
+          ...rpcObj,
+          params: {
+            ...params,
+            arguments: elicit.mergedArgs,
+          },
+        };
+      }
+    }
+
     const server = borrowMcpServer(profile);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
 
-    // Stamp X-Execution-Time-Ms right as response headers are flushed (after tool execution finishes)
     const origWriteHead = res.writeHead.bind(res);
-    res.writeHead = ((...args: Parameters<typeof res.writeHead>) => {
-      if (!res.headersSent) {
-        res.setHeader('Mcp-Protocol-Version', '2025-03-26');
-        res.setHeader('X-Execution-Time-Ms', (performance.now() - start).toFixed(3));
-      }
-      return origWriteHead(...args);
-    }) as typeof res.writeHead;
+    if (!reqCtx.is2026) {
+      // Stamp negotiated Mcp-Protocol-Version and X-Execution-Time-Ms right as headers flush
+      res.writeHead = ((...args: Parameters<typeof res.writeHead>) => {
+        if (!res.headersSent) {
+          res.setHeader('Mcp-Protocol-Version', reqCtx.protocolVersion);
+          res.setHeader('X-Execution-Time-Ms', (performance.now() - start).toFixed(3));
+        }
+        return origWriteHead(...args);
+      }) as typeof res.writeHead;
+    } else {
+      // For 2026-07-28 requests, buffer writeHead + body chunks (including Uint8Array from
+      // StreamableHTTPServerTransport), transform JSON-RPC with resultType/serverInfo/URL-elicitation,
+      // then flush exact Content-Length cleanly without truncation or byte-array stringification.
+      const chunks: Buffer[] = [];
+      const toBuf = (chunk: unknown, encoding?: unknown): Buffer => {
+        if (Buffer.isBuffer(chunk)) return chunk;
+        if (chunk instanceof Uint8Array) return Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+        const enc = typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf-8';
+        return Buffer.from(String(chunk), enc);
+      };
+
+      let capturedStatus = 200;
+      let capturedHeaders: Record<string, string | number | readonly string[]> = {};
+      res.writeHead = ((statusCode: number, arg2?: unknown, arg3?: unknown) => {
+        capturedStatus = statusCode;
+        const rawHdrs = typeof arg2 === 'string' ? arg3 : arg2;
+        if (rawHdrs && typeof rawHdrs === 'object') {
+          if (Array.isArray(rawHdrs)) {
+            for (let i = 0; i + 1 < rawHdrs.length; i += 2) {
+              capturedHeaders[String(rawHdrs[i]).toLowerCase()] = String(rawHdrs[i + 1]);
+            }
+          } else {
+            for (const [k, v] of Object.entries(rawHdrs as Record<string, unknown>)) {
+              if (v !== undefined) {
+                capturedHeaders[k.toLowerCase()] = v as string | number | readonly string[];
+              }
+            }
+          }
+        }
+        return res;
+      }) as typeof res.writeHead;
+
+      const origWrite = res.write.bind(res);
+      const origEnd = res.end.bind(res);
+      res.write = ((chunk: unknown, encoding?: unknown) => {
+        if (chunk !== undefined && chunk !== null) {
+          chunks.push(toBuf(chunk, encoding));
+        }
+        return true;
+      }) as typeof res.write;
+
+      res.end = ((chunk?: unknown, ...rest: unknown[]) => {
+        if (chunk !== undefined && chunk !== null && typeof chunk !== 'function') {
+          chunks.push(toBuf(chunk, typeof rest[0] === 'string' ? rest[0] : undefined));
+        }
+        const rawBuf = Buffer.concat(chunks);
+        let finalBuf: Buffer = rawBuf;
+        if (rawBuf.length > 0) {
+          try {
+            const parsed = JSON.parse(rawBuf.toString('utf-8')) as Record<string, unknown>;
+            const resObj =
+              parsed &&
+              typeof parsed === 'object' &&
+              !Array.isArray(parsed) &&
+              parsed.result &&
+              typeof parsed.result === 'object'
+                ? (parsed.result as Record<string, unknown>)
+                : undefined;
+            let transformed: unknown = parsed;
+            if (resObj && resObj.structuredContent && typeof resObj.structuredContent === 'object') {
+              const urlElicit = evaluatePostCallUrlElicitation(
+                resObj.structuredContent as Record<string, unknown>,
+                reqCtx,
+                baseUrl
+              );
+              if (urlElicit) {
+                transformed = {
+                  jsonrpc: '2.0',
+                  id: parsed.id ?? null,
+                  result: urlElicit,
+                };
+              }
+            }
+            transformed = decorate2026JsonRpcResponse(transformed, reqCtx.protocolVersion);
+            finalBuf = Buffer.from(JSON.stringify(transformed), 'utf-8');
+          } catch {
+            // Non-JSON payload (e.g. empty 202 or raw SSE) passes through verbatim
+          }
+        }
+
+        res.writeHead = origWriteHead;
+        res.write = origWrite;
+        res.end = origEnd;
+
+        if (!res.headersSent) {
+          for (const [k, v] of Object.entries(capturedHeaders)) {
+            if (k === 'content-length') continue;
+            res.setHeader(k, v);
+          }
+          res.setHeader('Mcp-Protocol-Version', reqCtx.protocolVersion);
+          res.setHeader('X-Execution-Time-Ms', (performance.now() - start).toFixed(3));
+          if (finalBuf.length > 0) {
+            res.setHeader('Content-Length', finalBuf.length);
+          }
+          origWriteHead(capturedStatus);
+        }
+
+        const cb = typeof chunk === 'function' ? chunk : rest.find((a) => typeof a === 'function');
+        return origEnd(finalBuf, cb as (() => void) | undefined);
+      }) as typeof res.end;
+    }
 
     try {
       await server.connect(transport);
-      res.setHeader('Mcp-Protocol-Version', '2025-03-26');
+      res.setHeader('Mcp-Protocol-Version', reqCtx.protocolVersion);
       await transport.handleRequest(req, res, normalizedBody);
     } catch (err) {
       if (!res.headersSent) {
@@ -503,7 +692,8 @@ export function createApp(
       service: 'haiwell-cloud-scada-mcp',
       version: SERVER_VERSION,
       ui: false,
-      protocol: 'MCP 2025-03-26 (Streamable HTTP + stdio)',
+      protocol: 'MCP 2026-07-28 & 2025-03-26 (Dual-Spec Stateless Streamable HTTP + stdio)',
+      supportedVersions: [...MCP_SUPPORTED_VERSIONS],
       domains: HAIWELL_CAPABILITY_MATRIX.length,
       tools: HAIWELL_TOOLS.length,
       resources: HAIWELL_RESOURCES.length,
@@ -536,7 +726,7 @@ export function createApp(
         mcpEndpoint: `${baseUrl}/mcp`,
         rpcEndpoint: `${baseUrl}/api/rpc`,
         artifactsEndpoint: `${baseUrl}/api/artifacts`,
-        stdioCommand: 'npx tsx src/mcp/stdio.ts',
+        stdioCommand: 'npx -y haiwell-cloud-scada-mcp',
         transports: ['streamable-http', 'stdio'],
       },
       capabilities: HAIWELL_CAPABILITY_MATRIX,
@@ -719,6 +909,29 @@ export function createApp(
     });
   });
 
+  app.get('/api/approvals/:challengeId', (req, res) => {
+    const challenge = approvalGate.getChallenge(req.params.challengeId);
+    if (!challenge) {
+      res.status(404).json({
+        ok: false,
+        error: {
+          code: 'CHALLENGE_NOT_FOUND',
+          message: `No approval challenge found for id "${req.params.challengeId}".`,
+        },
+      });
+      return;
+    }
+    const baseUrl = getBaseUrl(req);
+    res.json({
+      ok: true,
+      challenge,
+      approveEndpoint: `${baseUrl}/api/approvals/${encodeURIComponent(challenge.challengeId)}/approve`,
+      rejectEndpoint: `${baseUrl}/api/approvals/${encodeURIComponent(challenge.challengeId)}/reject`,
+      instructions:
+        'Verify targetHost, actionType, summary, and payloadSha256 before posting operator sign-off to approveEndpoint.',
+    });
+  });
+
   app.post('/api/approvals/:challengeId/approve', (req, res) => {
     const confirmHeader = String(req.headers['x-human-operator-confirm'] ?? '').trim().toUpperCase();
     if (!approvalAdminToken && !authToken && confirmHeader !== 'APPROVE') {
@@ -800,7 +1013,7 @@ export function createApp(
         '/': { get: { summary: 'Headless JSON server discovery index', responses: { '200': { description: 'Discovery JSON' } } } },
         '/mcp': {
           post: {
-            summary: 'MCP 2025-03-26 Streamable HTTP JSON-RPC 2.0 endpoint',
+            summary: 'MCP 2026-07-28 / 2025-03-26 Streamable HTTP JSON-RPC 2.0 endpoint',
             requestBody: {
               required: true,
               content: {

@@ -4,12 +4,12 @@
 
 **让 AI 智能体以降低 97.4% 的 Token 消耗，完成海为云组态 / HMI / PLC 工程的建模、审校、仿真、编译与安全现场调试。**
 
-[![Version](https://img.shields.io/badge/version-2.13.0-0f172a?style=flat-square)](./package.json)
-[![MCP](https://img.shields.io/badge/MCP-2025--03--26-2563eb?style=flat-square)](https://modelcontextprotocol.io)
+[![Version](https://img.shields.io/badge/version-2.14.0-0f172a?style=flat-square)](./package.json)
+[![MCP](https://img.shields.io/badge/MCP-2026--07--28%20%7C%202025--03--26-2563eb?style=flat-square)](https://modelcontextprotocol.io)
 [![Node](https://img.shields.io/badge/node-%3E%3D20.0.0-16a34a?style=flat-square)](./package.json)
 [![License](https://img.shields.io/badge/license-MIT-475569?style=flat-square)](./LICENSE)
 
-[English](./README.md) | **简体中文** | [智能体技能规范](./SKILL.md) | [发布指南](./docs/PUBLISHING.md)
+[English](./README.md) | **简体中文** | [智能体技能规范](./skills/haiwell-scada/SKILL.md) | [发布指南](./docs/PUBLISHING.md)
 
 </div>
 
@@ -43,13 +43,20 @@
 - **`ProjectSymbolText` (`DicSymTxt`) 切换画面覆盖动态数值防护**：自动将动态控件（`NumShowIput`、`TxtShowIput`、`Clock4`、`HWClock4`）排除出静态多语言符号表并移除 `cst="0"`，避免海为运行态 `returnProjectLang` 在切换画面时把 PLC 实时值覆盖成 `"0"` 或 `"---"`。
 - **嵌入式 Linux 屏 `TxtBlock` 背景感知渲染**：海为 Linux 触摸屏会忽略 `<textBlock>` 上的 `fill-opacity="0"` 并强制刷不透明底色。`.hwExport` 编译器会自动解析每个控件所在的真实背景层（分组框标题/内容区、工位卡片深色顶栏 `#334155`、深色横幅或画布），彻底消除深色界面上出现“白色补丁文字块”的问题。
 - **首轮 Token 消耗降低 97.4%**：默认启用 **3 工具超低成本网关模式（仅约 `1,063 tokens`）**，按需检索 Schema；支持单轮执行多步流水线 / 沙箱 JS（`haiwell_execute`），大型 `.hwExport` XML 与 SVG 默认落盘为 `haiwell://artifact/<id>` 摘要凭证，不撑爆上下文。
+- **原生双协议 MCP `2026-07-28` + `2025-03-26`**：同时在 HTTP 与 stdio 上支持无状态 `server/discover` 与按请求 `_meta` 协商、精简摘要文本 + 强类型 `structuredContent` 双输出、聊天内嵌交互式 HMI 预览应用（`ui://haiwell/hmi-preview`，支持缩放与点击查看 PLC 变量绑定）、无状态多轮交互确认（Form 模式收集非敏感 PLC 参数，URL 模式引导带外审批）、一键 `.mcpb` 桌面安装包（`npm run build:mcpb`）以及按需加载的模块化智能体技能包（`skills/haiwell-scada/`）。
 - **真实工控写入的密码学人工审批门禁**：对真实 PLC 的 Modbus 写入与 HMI 现场发布均不会由大模型直接下发，必须先生成绑定目标地址与载荷 SHA-256 的待审批挑战，由工程师在带外通过一次性签名令牌确认放行。
 
 ---
 
 ## 60 秒快速接入
 
-通过 `npx` 一键启动（默认本地 `stdio` 传输 + 超省 Token 的 3 工具 `gateway` 模式）：
+**方式一：一键桌面安装包（`.mcpb`，适用于 Claude Desktop，内置图形化参数表单）：**
+
+```bash
+npm run build:mcpb   # 生成 dist/haiwell-cloud-scada-mcp.mcpb
+```
+
+**方式二：`npx` 命令行**（默认本地 `stdio` 传输 + 超省 Token 的 3 工具 `gateway` 模式）：
 
 ```bash
 npx -y haiwell-cloud-scada-mcp

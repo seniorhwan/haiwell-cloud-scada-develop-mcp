@@ -1,0 +1,78 @@
+{
+  "manifest_version": "0.3",
+  "name": "haiwell-cloud-scada-mcp",
+  "display_name": "Haiwell Cloud SCADA Develop MCP",
+  "version": "2.14.0",
+  "description": "Token-optimized dual-spec MCP (2026-07-28 & 2025-03-26) server for Haiwell Cloud SCADA Develop 3.50.x: live .hwdev sync, zero-error .hwExport XML compiler, RS-485 ClearData audit, inline HMI preview, and gated Modbus TCP loop-checks.",
+  "author": {
+    "name": "Haiwell Cloud SCADA MCP Contributors",
+    "url": "https://github.com/YOUR_GITHUB_USERNAME/haiwell-cloud-scada-mcp"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YOUR_GITHUB_USERNAME/haiwell-cloud-scada-mcp"
+  },
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "dist/cli.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/dist/cli.js",
+        "--stdio"
+      ],
+      "env": {
+        "HAIWELL_MCP_PROFILE": "${user_config.tool_profile}",
+        "HAIWELL_LIVE_PLC_ALLOWLIST": "${user_config.live_plc_allowlist}",
+        "HAIWELL_INSTALL_DIR": "${user_config.haiwell_install_dir}",
+        "HAIWELL_APPROVAL_ADMIN_TOKEN": "${user_config.approval_admin_token}"
+      }
+    }
+  },
+  "user_config": {
+    "tool_profile": {
+      "type": "string",
+      "title": "Tool Discovery Profile",
+      "description": "gateway (recommended, 3 meta-tools ~1K tokens), core, hmi, plc, iiot, or all (75 tools).",
+      "default": "gateway",
+      "required": false
+    },
+    "live_plc_allowlist": {
+      "type": "string",
+      "title": "Live PLC IPv4 / CIDR Allowlist",
+      "description": "Comma-separated PLC IPs or subnets permitted for live Modbus TCP probes/writes (leave empty to stay offline-only).",
+      "default": "",
+      "required": false
+    },
+    "haiwell_install_dir": {
+      "type": "directory",
+      "title": "Haiwell Cloud SCADA Install Folder (Windows)",
+      "description": "Optional path to local HaiwellScada3 installation for 32-bit encrypted .hwdev inspection and headless compilation.",
+      "required": false
+    },
+    "approval_admin_token": {
+      "type": "string",
+      "title": "Out-of-Band OT Approval Token",
+      "description": "Optional operator secret required to sign single-use approvals for live PLC writes or hardware deploys.",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["win32", "darwin", "linux"],
+    "runtimes": {
+      "node": ">=20.0.0"
+    }
+  },
+  "keywords": [
+    "haiwell",
+    "scada",
+    "hmi",
+    "plc",
+    "modbus",
+    "isa-101",
+    "iec-61131-3",
+    "mcp-2026"
+  ]
+}

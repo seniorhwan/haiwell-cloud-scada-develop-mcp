@@ -1,7 +1,7 @@
 {
   "name": "haiwell-cloud-scada-mcp",
-  "version": "2.13.0",
-  "description": "Token-optimized headless Model Context Protocol (MCP) server for Haiwell Cloud SCADA Develop 3.50.x: live 32-bit encrypted .hwdev sync/deploy, zero-error .hwExport XML compiler, RS-485 ClearData safety audit, live Modbus TCP loop-checks, IEC 61131-3 validation, and ISA-101 HMI generation.",
+  "version": "2.14.0",
+  "description": "Token-optimized dual-spec MCP (2026-07-28 & 2025-03-26) server for Haiwell Cloud SCADA Develop 3.50.x: live 32-bit encrypted .hwdev sync/deploy, zero-error .hwExport XML compiler, RS-485 ClearData safety audit, inline HMI preview app, live Modbus TCP loop-checks, IEC 61131-3 validation, and ISA-101 HMI generation.",
   "mcpName": "io.github.YOUR_GITHUB_USERNAME/haiwell-cloud-scada-mcp",
   "license": "MIT",
   "type": "module",
@@ -19,6 +19,8 @@
     "README.md",
     "README.zh-CN.md",
     "SKILL.md",
+    "skills",
+    "mcpb/manifest.json",
     "LICENSE",
     "server.json",
     "docs/showcase"
@@ -46,6 +48,7 @@
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
     "build": "node scripts/build.mjs",
+    "build:mcpb": "node scripts/build.mjs && node scripts/buildMcpb.mjs",
     "prepublishOnly": "npm run lint && npm run build && npm test",
     "mcp:stdio": "tsx src/mcp/cli.ts",
     "showcase:generate": "tsx scripts/generateShowcaseSvgs.ts",

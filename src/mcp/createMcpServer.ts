@@ -13,6 +13,13 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mc
 import { z } from 'zod';
 import { defaultArtifactStore, shapeToolResultForMcp, type ArtifactStore } from './artifactStore';
 import { GATEWAY_TOOL_SPECS, invokeGatewayTool } from './gatewayEngine';
+import {
+  buildHmiPreviewAppHtml,
+  HMI_PREVIEW_APP_META,
+  HMI_PREVIEW_APP_MIME,
+  HMI_PREVIEW_APP_URI,
+} from './hmiPreviewApp';
+import { resolveVisualUiMeta } from './mcp2026Protocol';
 import { defaultProjectStore, type HaiwellProjectStore } from './projectStore';
 import { SERVER_VERSION } from './version';
 import {
@@ -27,17 +34,22 @@ import {
   invokeHaiwellTool,
   type ToolProfile,
 } from './toolRegistry';
+import { buildMcpToolResponse, type ToolResultEnvelope } from './toolResponseFormatter';
 
 const GATEWAY_INSTRUCTIONS =
-  'Haiwell Cloud SCADA 3.50.x headless MCP gateway (75 industrial tools across 15 domains). ' +
-  'Use haiwell_discover(query/domain/names) to search tools & hydrate schemas on demand; ' +
+  'Haiwell Cloud SCADA 3.50.x headless MCP gateway (75 industrial tools across 15 domains; supports MCP 2026-07-28 & 2025-03-26). ' +
+  'Use haiwell_discover(query/domain/executionMode/names) to search tools & hydrate schemas on demand; ' +
   'haiwell_call(tool,args) for one-off calls; haiwell_execute(mode="pipeline"|"code") to batch multi-step workflows in 1 turn without intermediate token bloat. ' +
-  'Large artifacts (.hwExport XML, SVGs, scripts) spill to haiwell://artifact/<id> receipts by default (pass inline:true to include raw text). ' +
+  'Large artifacts (.hwExport XML, SVGs, scripts) spill to haiwell://artifact/<id> receipts by default (pass inline:true to include raw text or render inline in ui://haiwell/hmi-preview). ' +
   'Physical PLC writes and hardware HMI deploys always require out-of-band human approval.';
 
 const DIRECT_INSTRUCTIONS =
-  'Headless Haiwell Cloud SCADA 3.50.x MCP server. Validate PLC addresses/IEC 61131-3 logic, run HMI design/spatial audits & FAT before export. ' +
-  'Large outputs spill to haiwell://artifact/<id> receipts by default (pass inline:true to include full content).';
+  'Headless Haiwell Cloud SCADA 3.50.x MCP server (MCP 2026-07-28 & 2025-03-26). Validate PLC addresses/IEC 61131-3 logic, run HMI design/spatial audits & FAT before export. ' +
+  'Large outputs spill to haiwell://artifact/<id> receipts by default (pass inline:true to include full content or render inline in ui://haiwell/hmi-preview).';
+
+export function getMcpServerInstructions(profile: ToolProfile): string {
+  return profile === 'gateway' ? GATEWAY_INSTRUCTIONS : DIRECT_INSTRUCTIONS;
+}
 
 export function createHaiwellMcpServer(
   store: HaiwellProjectStore = defaultProjectStore,
@@ -55,12 +67,12 @@ export function createHaiwellMcpServer(
         resources: {},
         prompts: {},
       },
-      instructions: profile === 'gateway' ? GATEWAY_INSTRUCTIONS : DIRECT_INSTRUCTIONS,
+      instructions: getMcpServerInstructions(profile),
     }
   );
 
   if (profile === 'gateway') {
-    // Ultra-cheap 3-tool progressive-disclosure + Code Mode / Pipeline gateway (~950 tokens total!)
+    // Ultra-cheap 3-tool progressive-disclosure + Code Mode / Pipeline gateway (~1K tokens total!)
     for (const spec of GATEWAY_TOOL_SPECS) {
       server.registerTool(
         spec.name,
@@ -72,16 +84,8 @@ export function createHaiwellMcpServer(
         },
         async (args: Record<string, unknown>) => {
           const result = await invokeGatewayTool(spec.name, args, store, artifactStore);
-          return {
-            isError: !result.ok,
-            structuredContent: result,
-            content: [
-              {
-                type: 'text' as const,
-                text: JSON.stringify(result),
-              },
-            ],
-          };
+          const uiMeta = resolveVisualUiMeta(spec.name, args);
+          return buildMcpToolResponse(result as unknown as ToolResultEnvelope, { uiMeta });
         }
       );
     }
@@ -100,13 +104,15 @@ export function createHaiwellMcpServer(
           : {}),
         inline: z.boolean().optional(),
       };
+      const toolUiMeta = resolveVisualUiMeta(tool.name);
       server.registerTool(
         tool.name,
         {
           title: tool.haiwellFeature,
-          description: `[${tool.domain}|${tool.safetyTier}] ${tool.description}`,
+          description: `[${tool.executionMode}|${tool.domain}|${tool.safetyTier}] ${tool.description}`,
           inputSchema: inputSchemaShape,
           annotations: getToolAnnotations(tool),
+          ...(toolUiMeta ? { _meta: toolUiMeta } : {}),
         },
         async (args: Record<string, unknown>) => {
           const inline = args?.inline === true;
@@ -114,23 +120,36 @@ export function createHaiwellMcpServer(
           delete cleanArgs.inline;
           const raw = await invokeHaiwellTool(tool.name, cleanArgs, store);
           const { result } = shapeToolResultForMcp(raw, { inline, artifactStore });
-          return {
-            isError: !result.ok,
-            structuredContent: result,
-            content: [
-              {
-                type: 'text' as const,
-                text: JSON.stringify(result),
-              },
-            ],
-          };
+          return buildMcpToolResponse(result as unknown as ToolResultEnvelope, { uiMeta: toolUiMeta });
         }
       );
     }
   }
 
-  // Register static MCP resources
+  // Register static MCP resources (including inline MCP App ui://haiwell/hmi-preview)
   for (const resource of HAIWELL_RESOURCES) {
+    if (resource.uri === HMI_PREVIEW_APP_URI) {
+      server.registerResource(
+        resource.name,
+        HMI_PREVIEW_APP_URI,
+        {
+          description: resource.description,
+          mimeType: HMI_PREVIEW_APP_MIME,
+          _meta: HMI_PREVIEW_APP_META,
+        },
+        async () => ({
+          contents: [
+            {
+              uri: HMI_PREVIEW_APP_URI,
+              mimeType: HMI_PREVIEW_APP_MIME,
+              text: buildHmiPreviewAppHtml(),
+              _meta: HMI_PREVIEW_APP_META,
+            },
+          ],
+        })
+      );
+      continue;
+    }
     server.registerResource(
       resource.name,
       resource.uri,

@@ -11,6 +11,11 @@ import { renderScreenToSvg } from './hmiGenerator';
 import { generateOpcUaNodeSet2Xml } from './protocolAdapters';
 import { buildProjectExportBundle, HAIWELL_TOOLS, runProjectSafetyAudit } from './toolRegistry';
 import { defaultArtifactStore, type ArtifactStore } from './artifactStore';
+import {
+  buildHmiPreviewAppHtml,
+  HMI_PREVIEW_APP_MIME,
+  HMI_PREVIEW_APP_URI,
+} from './hmiPreviewApp';
 import { SERVER_VERSION } from './version';
 import type { HaiwellProjectStore } from './projectStore';
 
@@ -249,6 +254,12 @@ export const HAIWELL_RESOURCES = [
     mimeType: 'text/markdown',
     description: 'Drop-in SKILL.md instruction file for Antigravity, Claude Code, Codex, and VS Code agents.',
   },
+  {
+    uri: HMI_PREVIEW_APP_URI,
+    name: 'Haiwell Inline HMI Spatial Preview (MCP App)',
+    mimeType: HMI_PREVIEW_APP_MIME,
+    description: 'Sandboxed interactive HMI SVG viewer rendered inline in MCP Apps-compatible chat clients with zoom and PLC tag click-to-inspect.',
+  },
 ] as const;
 
 export const HAIWELL_RESOURCE_TEMPLATES = [
@@ -322,6 +333,9 @@ export function readHaiwellResource(
   }
   if (uri === 'haiwell://skills/agent-skill-md') {
     return { mimeType: 'text/markdown', text: generateAgentSkillMarkdown('http://localhost:3000/mcp') };
+  }
+  if (uri === HMI_PREVIEW_APP_URI) {
+    return { mimeType: HMI_PREVIEW_APP_MIME, text: buildHmiPreviewAppHtml() };
   }
 
   const artifactLinesMatch = /^haiwell:\/\/artifact\/([a-z0-9_-]+)\/lines\/(\d+)\/(\d+)$/i.exec(uri);
