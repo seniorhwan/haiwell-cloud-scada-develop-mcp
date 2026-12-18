@@ -4,8 +4,8 @@
  */
 
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { validateHaiwellScript } from './scriptAnalyzer';
 import type {
   DeviceConfig,
@@ -144,7 +144,21 @@ export function importHwrunProject(opts: HwrunImportOptions): HwrunImportResult 
     );
   }
 
-  const db = new DatabaseSync(filePath, { readOnly: true });
+  let DatabaseSyncCtor: typeof import('node:sqlite').DatabaseSync;
+  try {
+    const req = createRequire(import.meta.url);
+    const sqliteMod = req('node:sqlite') as typeof import('node:sqlite');
+    if (typeof sqliteMod?.DatabaseSync !== 'function') {
+      throw new Error('DatabaseSync export missing');
+    }
+    DatabaseSyncCtor = sqliteMod.DatabaseSync;
+  } catch {
+    throw new Error(
+      'NODE_SQLITE_UNAVAILABLE: Importing unencrypted .hwrun SQLite archives requires Node.js >= 22.5.0 (built-in node:sqlite).'
+    );
+  }
+
+  const db = new DatabaseSyncCtor(filePath, { readOnly: true });
   try {
     const tableSet = new Set<string>(
       (db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as { name: string }[]).map((r) => r.name)

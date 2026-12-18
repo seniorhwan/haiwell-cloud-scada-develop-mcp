@@ -276,7 +276,11 @@ test('Standalone .mcpb bundle compiles PDF without node_modules via pdfkit.stand
   const exportDir = path.join(tmpDir, 'out');
   fs.mkdirSync(exportDir, { recursive: true });
   try {
-    execFileSync('unzip', ['-q', bundlePath, '-d', tmpDir], { stdio: 'pipe' });
+    try {
+      execFileSync('unzip', ['-q', bundlePath, '-d', tmpDir], { stdio: 'pipe' });
+    } catch {
+      execFileSync('python3', ['-m', 'zipfile', '-e', bundlePath, tmpDir], { stdio: 'pipe' });
+    }
     const cliEntry = path.join(tmpDir, 'dist', 'cli.js');
     assert.ok(fs.existsSync(cliEntry), 'Extracted .mcpb must contain dist/cli.js');
     assert.ok(!fs.existsSync(path.join(tmpDir, 'node_modules')), 'Standalone .mcpb test must have zero node_modules');

@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { HaiwellProjectStore } from './projectStore';
 import { invokeHaiwellTool } from './toolRegistry';
@@ -17,7 +17,7 @@ function makeStore() {
   return new HaiwellProjectStore();
 }
 
-test('v2.9.0 P0-1: haiwell_project_import_hwrun imports unencrypted .hwrun SQLite & rejects encrypted .hwdev', async () => {
+test('v2.9.0 P0-1: haiwell_project_import_hwrun imports unencrypted .hwrun SQLite & rejects encrypted .hwdev', async (t) => {
   assert.equal(SERVER_VERSION, '2.14.0');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hwrun-test-'));
   const hwrunPath = path.join(tmpDir, 'sample.hwrun');
@@ -27,8 +27,30 @@ test('v2.9.0 P0-1: haiwell_project_import_hwrun imports unencrypted .hwrun SQLit
     // Write a non-SQLite encrypted-like file
     fs.writeFileSync(fakeHwdevPath, Buffer.from([0xcc, 0x78, 0x45, 0xe0, 0x47, 0x56, 0x6b, 0x46, 0, 0, 0, 0, 0, 0, 0, 0]));
 
+    let DatabaseSyncCtor: typeof import('node:sqlite').DatabaseSync | undefined;
+    try {
+      const req = createRequire(import.meta.url);
+      DatabaseSyncCtor = (req('node:sqlite') as typeof import('node:sqlite')).DatabaseSync;
+    } catch {
+      DatabaseSyncCtor = undefined;
+    }
+
+    const store = makeStore();
+    const encRes = await invokeHaiwellTool(
+      'haiwell_project_import_hwrun',
+      { filePath: fakeHwdevPath, projectId: 'prj_enc_fail', overwrite: true },
+      store
+    );
+    assert.equal(encRes.ok, false);
+    assert.match(JSON.stringify(encRes.error), /ENCRYPTED_HWDEV_OR_NON_SQLITE/);
+
+    if (!DatabaseSyncCtor) {
+      t.skip('node:sqlite requires Node.js >= 22.5.0; encrypted .hwdev rejection still verified on Node 20');
+      return;
+    }
+
     // Build a portable synthetic .hwrun SQLite DB
-    const db = new DatabaseSync(hwrunPath);
+    const db = new DatabaseSyncCtor(hwrunPath);
     db.exec(`
       CREATE TABLE project (ID INTEGER, Name TEXT, HMIOrPC TEXT, Width INTEGER, Height INTEGER, NetPort INTEGER);
       INSERT INTO project VALUES (1, 'Festo_Test', 'Haiwell HMI B7H', 1024, 600, 8888);
@@ -53,15 +75,6 @@ test('v2.9.0 P0-1: haiwell_project_import_hwrun imports unencrypted .hwrun SQLit
       INSERT INTO eventItem VALUES (1, 'Event_1', 13, '<VAR_CHANGE varId="2" />', 0);
     `);
     db.close();
-
-    const store = makeStore();
-    const encRes = await invokeHaiwellTool(
-      'haiwell_project_import_hwrun',
-      { filePath: fakeHwdevPath, projectId: 'prj_enc_fail', overwrite: true },
-      store
-    );
-    assert.equal(encRes.ok, false);
-    assert.match(JSON.stringify(encRes.error), /ENCRYPTED_HWDEV_OR_NON_SQLITE/);
 
     const impRes = await invokeHaiwellTool(
       'haiwell_project_import_hwrun',
