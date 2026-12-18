@@ -13,6 +13,8 @@ import type { InvokeToolResult } from './toolRegistry';
 export interface StoredArtifact {
   artifactId: string;
   content: string;
+  isBinary?: boolean;
+  buffer?: Buffer;
   mimeType: string;
   fileName?: string;
   sourceTool: string;
@@ -30,6 +32,7 @@ export interface ArtifactReceipt {
   resourceUri: string;
   downloadUrl: string;
   mimeType: string;
+  isBinary?: boolean;
   fileName?: string;
   bytes: number;
   approxTokens: number;
@@ -182,6 +185,70 @@ export class ArtifactStore {
     };
   }
 
+  putBinary(params: {
+    buffer: Buffer;
+    mimeType: string;
+    fileName?: string;
+    sourceTool: string;
+    fieldName: string;
+    preview?: string;
+  }): ArtifactReceipt {
+    const nowMs = Date.now();
+    this.pruneExpired(nowMs);
+
+    const sha256 = crypto.createHash('sha256').update(params.buffer).digest('hex');
+    const artifactId = `art_${sha256.slice(0, 12)}`;
+    const bytes = params.buffer.length;
+
+    const existing = this.items.get(artifactId);
+    if (existing) {
+      this.items.delete(artifactId);
+      existing.expiresAtMs = nowMs + this.ttlMs;
+      this.items.set(artifactId, existing);
+    } else if (bytes <= this.maxTotalBytes) {
+      this.evictIfNeeded(bytes);
+      const record: StoredArtifact = {
+        artifactId,
+        content: '',
+        isBinary: true,
+        buffer: Buffer.from(params.buffer),
+        mimeType: params.mimeType,
+        fileName: params.fileName,
+        sourceTool: params.sourceTool,
+        fieldName: params.fieldName,
+        bytes,
+        sha256,
+        lineCount: 0,
+        createdAt: new Date(nowMs).toISOString(),
+        expiresAtMs: nowMs + this.ttlMs,
+      };
+      this.items.set(artifactId, record);
+      this.totalBytes += bytes;
+    }
+
+    const resourceUri = `haiwell://artifact/${artifactId}`;
+    const downloadUrl = `/api/artifacts/${artifactId}`;
+    const preview =
+      params.preview ??
+      `Binary ${params.mimeType} (${(bytes / 1024).toFixed(1)} KB, sha256:${sha256.slice(0, 12)})`;
+    return {
+      _artifact: true,
+      artifactId,
+      resourceUri,
+      downloadUrl,
+      mimeType: params.mimeType,
+      isBinary: true,
+      ...(params.fileName ? { fileName: params.fileName } : {}),
+      bytes,
+      approxTokens: Math.ceil(bytes / 4),
+      sha256,
+      lineCount: 0,
+      preview,
+      truncated: true,
+      hint: `Download directly via GET ${downloadUrl} or read binary blob via MCP resource "${resourceUri}".`,
+    };
+  }
+
   get(artifactId: string): StoredArtifact | null {
     const nowMs = Date.now();
     const clean = artifactId.trim();
@@ -203,7 +270,7 @@ export class ArtifactStore {
     opts: { startLine?: number; endLine?: number; maxChars?: number } = {}
   ): ArtifactSliceResult | null {
     const item = this.get(artifactId);
-    if (!item) return null;
+    if (!item || item.isBinary) return null;
 
     const lines = item.content.split('\n');
     const totalLines = lines.length;
@@ -239,9 +306,9 @@ export class ArtifactStore {
     };
   }
 
-  list(): Array<Omit<StoredArtifact, 'content' | 'expiresAtMs'>> {
+  list(): Array<Omit<StoredArtifact, 'content' | 'buffer' | 'expiresAtMs'>> {
     this.pruneExpired();
-    return Array.from(this.items.values()).map(({ content: _c, expiresAtMs: _e, ...meta }) => meta);
+    return Array.from(this.items.values()).map(({ content: _c, buffer: _b, expiresAtMs: _e, ...meta }) => meta);
   }
 
   stats(): { count: number; totalBytes: number; maxItems: number; maxTotalBytes: number } {
@@ -368,7 +435,7 @@ export function shapeToolResultForMcp(
     if (value === null || value === undefined || depth > 8) return value;
 
     if (typeof value === 'string') {
-      if (inline) return value;
+      if (inline || fieldName === 'pdfBase64') return value;
       const bytes = Buffer.byteLength(value, 'utf8');
       const known = KNOWN_BLOB_FIELDS[fieldName];
       const threshold = known ? known.minBytes : stringThreshold;

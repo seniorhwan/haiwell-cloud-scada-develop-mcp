@@ -2,7 +2,10 @@
  * Project Lifecycle, Multi-Vendor PLC Drivers, Tag Database & IEC 61131-3 Tools.
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import { z } from "zod";
+import { defaultArtifactStore } from "../artifactStore";
 import { HAIWELL_REGISTER_MAP } from "../haiwellRegisters";
 import {
   applyLinearScaling,
@@ -21,6 +24,11 @@ import {
 } from "../iec61131";
 import { compileProjectToHwExport } from "../hwExportCompiler";
 import { importHwrunProject } from "../hwrunImporter";
+import {
+  compileProjectPdfDossier,
+  PDF_DOSSIER_SECTIONS,
+  resolveSafePdfOutputPath,
+} from "../pdfDossierCompiler";
 import { isBlockedSsrfHost } from "../protocolAdapters";
 import { validateHaiwellScript } from "../scriptAnalyzer";
 import {
@@ -890,6 +898,114 @@ export const PROJECT_PLC_LOGIC_TOOLS: HaiwellToolDefinition[] = [
         variablesBound: compiled.variablesBound,
         warnings: compiled.warnings,
         xml: compiled.xml,
+      };
+    },
+  }),
+
+  defineTool({
+    name: 'haiwell_project_export_pdf',
+    domain: 'project',
+    haiwellFeature: 'Full-Project Vector PDF Engineering Dossier & Multi-Channel Download',
+    safetyTier: 'read',
+    description:
+      'Compile a complete, print-ready vector PDF engineering documentation binder (cover/TOC, system network topology diagram, vector HMI interface diagrams + widget cross-reference tables, full variable & PLC I/O register book, IEC 61131-3 POUs, JS scripts, ISA-18.2 alarms, MQTT/OPC UA/recipes/trends, and live pre-deploy safety audit). Returns an HTTP download URL, MCP binary resource URI (haiwell://artifact/<id>), optional sandboxed local .pdf disk save, and optional inlineBase64.',
+    inputSchema: z.object({
+      projectId: z.string().default(DEFAULT_PROJECT_ID),
+      sections: z.array(z.enum(PDF_DOSSIER_SECTIONS)).optional(),
+      screenIds: z.array(z.string().min(1)).optional(),
+      language: z.enum(['en', 'zh', 'bilingual']).default('en'),
+      paperSize: z.enum(['A4', 'LETTER']).default('A4'),
+      includeAuditSummary: z.boolean().default(true),
+      includeWidgetTables: z.boolean().default(true),
+      maxItemsPerTable: z.number().int().min(20).max(2000).default(500),
+      outputPath: z
+        .string()
+        .max(260)
+        .optional()
+        .describe(
+          'Optional .pdf path saved strictly inside HAIWELL_PDF_EXPORT_DIR (default ./exports) for local stdio/desktop agents.'
+        ),
+      inlineBase64: z
+        .boolean()
+        .default(false)
+        .describe('Opt-in raw Base64 PDF string inside response (default false to save tokens; use downloadUrl or resourceUri instead).'),
+    }),
+    sampleInput: {
+      projectId: DEFAULT_PROJECT_ID,
+      language: 'bilingual',
+      paperSize: 'A4',
+      includeWidgetTables: true,
+    },
+    handler: async (input, store, artifactStore) => {
+      const project = store.getProject(input.projectId);
+      const compiled = await compileProjectPdfDossier(project, {
+        sections: input.sections,
+        screenIds: input.screenIds,
+        language: input.language,
+        paperSize: input.paperSize,
+        includeAuditSummary: input.includeAuditSummary,
+        includeWidgetTables: input.includeWidgetTables,
+        maxItemsPerTable: input.maxItemsPerTable,
+      });
+
+      let savedPath: string | undefined;
+      if (input.outputPath) {
+        const safeTarget = resolveSafePdfOutputPath(input.outputPath);
+        fs.mkdirSync(path.dirname(safeTarget), { recursive: true });
+        fs.writeFileSync(safeTarget, compiled.buffer);
+        savedPath = safeTarget;
+      }
+
+      const activeArtifacts = artifactStore ?? defaultArtifactStore;
+      const receipt = activeArtifacts.putBinary({
+        buffer: compiled.buffer,
+        mimeType: 'application/pdf',
+        fileName: compiled.fileName,
+        sourceTool: 'haiwell_project_export_pdf',
+        fieldName: 'pdf',
+        preview: `PDF Engineering Dossier: ${compiled.fileName} (${compiled.pageCount} pages, ${(compiled.bytes / 1024).toFixed(1)} KB, ${compiled.screensRendered} screens, ${compiled.tagsDocumented} tags)`,
+      });
+
+      const queryParts: string[] = [];
+      if (input.language !== 'en') queryParts.push(`language=${encodeURIComponent(input.language)}`);
+      if (input.paperSize !== 'A4') queryParts.push(`paperSize=${encodeURIComponent(input.paperSize)}`);
+      if (input.sections && input.sections.length > 0) {
+        queryParts.push(`sections=${encodeURIComponent(input.sections.join(','))}`);
+      }
+      if (input.screenIds && input.screenIds.length > 0) {
+        queryParts.push(`screenIds=${encodeURIComponent(input.screenIds.join(','))}`);
+      }
+      const projectPdfUrl = `/api/projects/${encodeURIComponent(project.id)}/documentation.pdf${
+        queryParts.length > 0 ? `?${queryParts.join('&')}` : ''
+      }`;
+
+      return {
+        artifactId: receipt.artifactId,
+        fileName: compiled.fileName,
+        format: 'APPLICATION_PDF_VECTOR_DOSSIER',
+        mimeType: 'application/pdf',
+        bytes: compiled.bytes,
+        pageCount: compiled.pageCount,
+        sha256: compiled.sha256,
+        language: compiled.language,
+        cjkFontEmbedded: compiled.cjkFontEmbedded,
+        sectionsIncluded: compiled.sectionsIncluded,
+        coverage: {
+          screensRendered: compiled.screensRendered,
+          tagsDocumented: compiled.tagsDocumented,
+          devicesDocumented: compiled.devicesDocumented,
+          alarmsDocumented: compiled.alarmsDocumented,
+          pousDocumented: compiled.pousDocumented,
+          scriptsDocumented: compiled.scriptsDocumented,
+          deploymentReady: compiled.deploymentReady,
+        },
+        artifact: receipt,
+        downloadUrl: receipt.downloadUrl,
+        projectPdfUrl,
+        resourceUri: receipt.resourceUri,
+        projectResourceUri: `haiwell://project/${project.id}/documentation.pdf`,
+        ...(savedPath ? { savedPath } : {}),
+        ...(input.inlineBase64 ? { pdfBase64: compiled.buffer.toString('base64') } : {}),
       };
     },
   }),

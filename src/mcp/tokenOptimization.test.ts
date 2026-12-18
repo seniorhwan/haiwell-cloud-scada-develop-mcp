@@ -72,7 +72,7 @@ test('Token Opt #1: Default gateway profile exposes 3 meta-tools (< 1,500 wire t
     const allWireBytes = Buffer.byteLength(JSON.stringify(allList), 'utf8');
     const allApproxTokens = Math.ceil(allWireBytes / 4);
     assert.ok(
-      allApproxTokens < 31000,
+      allApproxTokens < 32500,
       `Direct profile=all should be well below 40,732 baseline after removing outputSchema bloat (got ${allApproxTokens})`
     );
 

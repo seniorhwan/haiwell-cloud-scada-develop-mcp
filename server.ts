@@ -29,6 +29,14 @@ import {
   extractMcpRequestContext,
   MCP_SUPPORTED_VERSIONS,
 } from './src/mcp/mcp2026Protocol';
+import {
+  compileProjectPdfDossier,
+  PDF_DOSSIER_SECTIONS,
+  sanitizePdfDownloadFileName,
+  type PdfDossierSection,
+  type PdfLanguage,
+  type PdfPaperSize,
+} from './src/mcp/pdfDossierCompiler';
 import { defaultProjectStore, type HaiwellProjectStore } from './src/mcp/projectStore';
 import { SERVER_VERSION } from './src/mcp/version';
 import {
@@ -225,7 +233,7 @@ export function createApp(
     );
     res.setHeader(
       'Access-Control-Expose-Headers',
-      'Mcp-Session-Id, Mcp-Protocol-Version, X-Execution-Time-Ms, X-Request-Id, Retry-After, X-Artifact-Sha256'
+      'Mcp-Session-Id, Mcp-Protocol-Version, X-Execution-Time-Ms, X-Request-Id, Retry-After, X-Artifact-Sha256, X-Pdf-Page-Count'
     );
     if (req.method === 'OPTIONS') {
       res.status(204).end();
@@ -374,6 +382,7 @@ export function createApp(
         mcp: `${baseUrl}/mcp`,
         rpc: `${baseUrl}/api/rpc`,
         artifacts: `${baseUrl}/api/artifacts`,
+        projectDocumentationPdf: `${baseUrl}/api/projects/{projectId}/documentation.pdf`,
         manifest: `${baseUrl}/api/manifest`,
         openapi: `${baseUrl}/openapi.json`,
         llmsTxt: `${baseUrl}/llms.txt`,
@@ -790,7 +799,7 @@ export function createApp(
           },
         };
       }
-      return invokeHaiwellTool(toolName, toolArgs, store);
+      return invokeHaiwellTool(toolName, toolArgs, store, artifactStore);
     };
 
     if (Array.isArray(req.body)) {
@@ -831,8 +840,67 @@ export function createApp(
     }
   });
 
+  app.get('/api/projects/:projectId/documentation.pdf', async (req, res) => {
+    const start = performance.now();
+    try {
+      const project = store.getProject(req.params.projectId);
+      const rawLang = typeof req.query.language === 'string' ? req.query.language.trim().toLowerCase() : 'en';
+      const language: PdfLanguage =
+        rawLang === 'zh' || rawLang === 'bilingual' || rawLang === 'en' ? rawLang : 'en';
+      const rawPaper = typeof req.query.paperSize === 'string' ? req.query.paperSize.trim().toUpperCase() : 'A4';
+      const paperSize: PdfPaperSize = rawPaper === 'LETTER' ? 'LETTER' : 'A4';
+
+      const validSections = new Set<string>(PDF_DOSSIER_SECTIONS);
+      const sections =
+        typeof req.query.sections === 'string' && req.query.sections.trim().length > 0
+          ? (req.query.sections
+              .split(',')
+              .map((s) => s.trim())
+              .filter((s) => validSections.has(s)) as PdfDossierSection[])
+          : undefined;
+      const screenIds =
+        typeof req.query.screenIds === 'string' && req.query.screenIds.trim().length > 0
+          ? req.query.screenIds
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : undefined;
+      const includeAuditSummary = req.query.includeAuditSummary !== 'false';
+      const includeWidgetTables = req.query.includeWidgetTables !== 'false';
+      const disposition = req.query.disposition === 'inline' ? 'inline' : 'attachment';
+
+      const compiled = await compileProjectPdfDossier(project, {
+        language,
+        paperSize,
+        sections: sections && sections.length > 0 ? sections : undefined,
+        screenIds,
+        includeAuditSummary,
+        includeWidgetTables,
+      });
+
+      const safeFileName = sanitizePdfDownloadFileName(compiled.fileName);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Length', compiled.bytes);
+      res.setHeader('Content-Disposition', `${disposition}; filename="${safeFileName}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Artifact-Sha256', compiled.sha256);
+      res.setHeader('X-Pdf-Page-Count', String(compiled.pageCount));
+      res.setHeader('ETag', `"${compiled.sha256}"`);
+      res.setHeader('Cache-Control', 'private, max-age=60');
+      res.setHeader('X-Execution-Time-Ms', (performance.now() - start).toFixed(3));
+      res.send(compiled.buffer);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to compile PDF engineering dossier.';
+      const status = msg.toLowerCase().includes('not found') ? 404 : 500;
+      res.status(status).json({
+        ok: false,
+        error: { code: status === 404 ? 'PROJECT_NOT_FOUND' : 'PDF_COMPILE_ERROR', message: msg },
+      });
+    }
+  });
+
   // =========================================================================
-  // 2B. CONTENT-ADDRESSED ARTIFACT STORE (Spilled .hwExport / SVG / Scripts)
+  // 2B. CONTENT-ADDRESSED ARTIFACT STORE (Spilled .hwExport / SVG / PDF / Scripts)
   // =========================================================================
   app.get('/api/artifacts', (_req, res) => {
     res.json({
@@ -852,9 +920,28 @@ export function createApp(
       return;
     }
 
+    const item = artifactStore.get(artifactId);
+    if (!item) {
+      res.status(404).json({
+        ok: false,
+        error: { code: 'ARTIFACT_NOT_FOUND', message: `Artifact "${artifactId}" not found or expired.` },
+      });
+      return;
+    }
+
     const hasSlice =
       req.query.startLine !== undefined || req.query.endLine !== undefined || req.query.maxChars !== undefined;
     if (hasSlice) {
+      if (item.isBinary) {
+        res.status(400).json({
+          ok: false,
+          error: {
+            code: 'BINARY_ARTIFACT_NOT_SLICEABLE',
+            message: `Artifact "${artifactId}" (${item.mimeType}) is binary; download without startLine/endLine query parameters.`,
+          },
+        });
+        return;
+      }
       const startLine = req.query.startLine !== undefined ? Number(req.query.startLine) : undefined;
       const endLine = req.query.endLine !== undefined ? Number(req.query.endLine) : undefined;
       const maxChars = req.query.maxChars !== undefined ? Number(req.query.maxChars) : undefined;
@@ -875,22 +962,20 @@ export function createApp(
       return;
     }
 
-    const item = artifactStore.get(artifactId);
-    if (!item) {
-      res.status(404).json({
-        ok: false,
-        error: { code: 'ARTIFACT_NOT_FOUND', message: `Artifact "${artifactId}" not found or expired.` },
-      });
-      return;
-    }
-
-    const safeFileName = (item.fileName ?? `${item.artifactId}.txt`)
+    const safeFileName = (item.fileName ?? `${item.artifactId}.${item.isBinary ? 'bin' : 'txt'}`)
       .replace(/[^a-zA-Z0-9._-]/g, '_')
       .replace(/\.{2,}/g, '_');
+    const disposition = req.query.disposition === 'inline' ? 'inline' : 'attachment';
     res.setHeader('Content-Type', item.mimeType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Artifact-Sha256', item.sha256);
-    res.setHeader('Content-Disposition', `attachment; filename="${safeFileName}"`);
+    res.setHeader('ETag', `"${item.sha256}"`);
+    res.setHeader('Content-Disposition', `${disposition}; filename="${safeFileName}"`);
+    if (item.isBinary && item.buffer) {
+      res.setHeader('Content-Length', item.buffer.length);
+      res.send(item.buffer);
+      return;
+    }
     res.send(item.content);
   });
 
@@ -1078,15 +1163,32 @@ export function createApp(
             responses: { '200': { description: 'Export bundle JSON' } },
           },
         },
+        '/api/projects/{projectId}/documentation.pdf': {
+          get: {
+            summary: 'Download complete vector PDF engineering documentation dossier (HMI diagrams, network topology, variable book, PLC logic, alarms, safety audit)',
+            parameters: [
+              { name: 'projectId', in: 'path', required: true, schema: { type: 'string' } },
+              { name: 'language', in: 'query', required: false, schema: { type: 'string', enum: ['en', 'zh', 'bilingual'] } },
+              { name: 'paperSize', in: 'query', required: false, schema: { type: 'string', enum: ['A4', 'LETTER'] } },
+              { name: 'sections', in: 'query', required: false, schema: { type: 'string' } },
+              { name: 'screenIds', in: 'query', required: false, schema: { type: 'string' } },
+              { name: 'disposition', in: 'query', required: false, schema: { type: 'string', enum: ['attachment', 'inline'] } },
+            ],
+            responses: {
+              '200': { description: 'Binary application/pdf engineering dossier' },
+              '404': { description: 'Project not found' },
+            },
+          },
+        },
         '/api/artifacts': {
           get: {
-            summary: 'List content-addressed spilled tool artifacts (.hwExport XML, SVGs, desktop scripts, catalogs)',
+            summary: 'List content-addressed spilled tool artifacts (.hwExport XML, SVGs, PDF dossiers, desktop scripts, catalogs)',
             responses: { '200': { description: 'Artifact metadata list and store stats' } },
           },
         },
         '/api/artifacts/{artifactId}': {
           get: {
-            summary: 'Download full raw artifact or line-sliced JSON (?startLine=1&endLine=200)',
+            summary: 'Download full raw artifact (text or binary application/pdf) or line-sliced JSON for text artifacts (?startLine=1&endLine=200)',
             parameters: [
               { name: 'artifactId', in: 'path', required: true, schema: { type: 'string' } },
               { name: 'startLine', in: 'query', required: false, schema: { type: 'integer' } },

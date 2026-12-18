@@ -31,8 +31,8 @@ export const HAIWELL_CAPABILITY_MATRIX: CapabilityDomainSummary[] = [
   {
     id: 'project',
     title: 'Project Lifecycle, Brownfield .hwdev Sync, Diff, Audit & Release Packaging',
-    haiwellModules: ['New Project Wizard (PC/C7/C10/B7/B10/A8/CBOX/IPC)', 'Encrypted .hwdev Importer (32-bit .NET)', 'Semantic Pre-Deploy .hwdev Diff', 'Atomic Snapshots & Rollback', 'Referential-Integrity Delete', 'Pre-Deploy Audit', 'Versioned Release & Rollback Packager'],
-    tools: ['haiwell_project_create', 'haiwell_project_inspect', 'haiwell_project_import_hwrun', 'haiwell_project_import_hwdev', 'haiwell_hwdev_diff_plan', 'haiwell_project_snapshot_rollback', 'haiwell_entity_delete', 'haiwell_project_audit_safety', 'haiwell_project_export', 'haiwell_project_export_hwexport', 'haiwell_release_package_build'],
+    haiwellModules: ['New Project Wizard (PC/C7/C10/B7/B10/A8/CBOX/IPC)', 'Encrypted .hwdev Importer (32-bit .NET)', 'Semantic Pre-Deploy .hwdev Diff', 'Atomic Snapshots & Rollback', 'Referential-Integrity Delete', 'Pre-Deploy Audit', 'Vector PDF Engineering Dossier Exporter', 'Versioned Release & Rollback Packager'],
+    tools: ['haiwell_project_create', 'haiwell_project_inspect', 'haiwell_project_import_hwrun', 'haiwell_project_import_hwdev', 'haiwell_hwdev_diff_plan', 'haiwell_project_snapshot_rollback', 'haiwell_entity_delete', 'haiwell_project_audit_safety', 'haiwell_project_export', 'haiwell_project_export_hwexport', 'haiwell_project_export_pdf', 'haiwell_release_package_build'],
     standards: ['ISA-95', 'IEC 62443'],
   },
   {
@@ -276,16 +276,22 @@ export const HAIWELL_RESOURCE_TEMPLATES = [
     description: 'Render deterministic SVG vector blueprint for any screenId inside any projectId.',
   },
   {
+    uriTemplate: 'haiwell://project/{projectId}/documentation.pdf',
+    name: 'Dynamic Project Vector PDF Engineering Dossier',
+    mimeType: 'application/pdf',
+    description: 'Compile and read the complete vector PDF engineering documentation package (HMI diagrams, topology, variables, PLC logic, alarms, safety audit) as a binary MCP resource blob.',
+  },
+  {
     uriTemplate: 'haiwell://artifact/{artifactId}',
     name: 'Spilled Tool Artifact',
-    mimeType: 'text/plain',
-    description: 'Read full lossless content of any spilled tool artifact (.hwExport XML, SVG, scripts, catalogs).',
+    mimeType: 'application/octet-stream',
+    description: 'Read full lossless content of any spilled tool artifact (.hwExport XML, SVG, scripts, catalogs, or binary PDF dossiers).',
   },
   {
     uriTemplate: 'haiwell://artifact/{artifactId}/lines/{startLine}/{endLine}',
     name: 'Spilled Tool Artifact Slice',
     mimeType: 'application/json',
-    description: 'Read paginated line-sliced JSON chunk of any spilled tool artifact.',
+    description: 'Read paginated line-sliced JSON chunk of any spilled text tool artifact.',
   },
 ] as const;
 
@@ -293,7 +299,7 @@ export function readHaiwellResource(
   uri: string,
   store: HaiwellProjectStore,
   artifactStore: ArtifactStore = defaultArtifactStore
-): { mimeType: string; text: string } {
+): { mimeType: string; text: string; blob?: string } {
   if (uri === 'haiwell://capabilities/manifest') {
     return { mimeType: 'application/json', text: JSON.stringify(HAIWELL_CAPABILITY_MATRIX, null, 2) };
   }
@@ -372,6 +378,13 @@ export function readHaiwellResource(
     const item = artifactStore.get(artifactId);
     if (!item) {
       throw new Error(`Artifact "${artifactId}" not found or expired.`);
+    }
+    if (item.isBinary && item.buffer) {
+      return {
+        mimeType: item.mimeType,
+        text: '',
+        blob: item.buffer.toString('base64'),
+      };
     }
     return { mimeType: item.mimeType, text: item.content };
   }
@@ -604,6 +617,7 @@ transports: [streamable-http, stdio]
 5. **Design & verify HMI readability + human factors spatially**: consult MCP resource \`haiwell://knowledge/hmi-engineering-playbook\` to select the right factory archetype (\`PROCESS_CONTINUOUS\`, \`DISCRETE_MANUFACTURING\`, or \`HYBRID_BATCH_CPG\`) and lighting-matched theme (\`ISA_101_LIGHT\`, \`CONTROL_ROOM_DARK\`, \`HIGH_CONTRAST_TOUCH\`). Build screens via \`haiwell_hmi_template_instantiate\`, \`haiwell_hmi_pid_compile\`, or \`haiwell_hmi_screen_generate\`, then run \`haiwell_hmi_design_audit\` (\`autoFix: true\`, with \`industryDomain\`) to fix WCAG contrast/overflow/header overlaps and enforce evidence-backed human factors (redundant coding for ~8% male red-green CVD, alarm color restraint, Endsley SA L2/L3 process context on analog loops without forcing trends onto discrete counters, >= 12px destructive button separation). Verify 0 collisions/port gaps via \`haiwell_hmi_spatial_verify\`, inspect clean previews via \`haiwell_hmi_screen_render_svg\`, and deploy via \`haiwell_desktop_deploy_hwexport\` or \`haiwell_project_export_hwexport\`.
 6. **Run FAT suite, bench loop-check & safety audit**: run \`haiwell_fat_suite_run\` (declarative multi-step E-Stop & ISA-18.2 alarm certificate), \`haiwell_plc_loop_check\` (read-only live Modbus TCP + 4-mode endianness check against allowlisted bench PLC), \`haiwell_hwdev_diff_plan\` (semantic diff vs. target \`.hwdev\`), and \`haiwell_project_audit_safety\` (\`deploymentReady: true\`) before \`haiwell_desktop_compile_hwrun\` or \`haiwell_release_package_build\`.
 7. **Respect the OT human-approval boundary**: physical PLC writes (\`haiwell_plc_live_write_gated\`) and hardware HMI runtime deployments (\`haiwell_release_package_build\` with \`proposeHardwareDeploy: true\`) require an out-of-band human-signed single-use token from \`POST /api/approvals/:challengeId/approve\` bound to the exact target and payload SHA-256.
+8. **Generate downloadable engineering PDFs**: call \`haiwell_project_export_pdf\` (supports \`en\`, \`zh\`, and \`bilingual\` with vector HMI diagrams, system topology, variable register book, PLC logic, alarms, and safety audit) to retrieve a direct HTTP \`downloadUrl\`, native MCP binary resource (\`haiwell://artifact/<id>\` or \`haiwell://project/<id>/documentation.pdf\`), or sandboxed disk export.
 
 ## Complete Tool Index (${HAIWELL_TOOLS.length} Tools across 15 Domains)
 ${HAIWELL_CAPABILITY_MATRIX.map(
@@ -696,7 +710,8 @@ export function generateLlmsTxt(baseUrl: string): string {
 - MCP Streamable HTTP (JSON-RPC 2.0, default profile=gateway): POST ${clean}/mcp (?profile=gateway|core|hmi|plc|iiot|all)
 - Local MCP stdio: npx tsx src/mcp/stdio.ts
 - Direct Batch Tool RPC: POST ${clean}/api/rpc
-- Spilled Artifact Store: GET ${clean}/api/artifacts & GET ${clean}/api/artifacts/:artifactId
+- Vector PDF Engineering Dossier Download: GET ${clean}/api/projects/:projectId/documentation.pdf (?language=en|zh|bilingual&paperSize=A4|LETTER&sections=...)
+- Spilled Artifact Store (XML / SVG / PDF): GET ${clean}/api/artifacts & GET ${clean}/api/artifacts/:artifactId
 - Machine-Readable Manifest: GET ${clean}/api/manifest
 - OpenAPI 3.1 Specification: GET ${clean}/openapi.json
 - Agent SKILL.md: GET ${clean}/api/skills/skill.md

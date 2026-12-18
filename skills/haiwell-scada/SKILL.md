@@ -10,7 +10,7 @@ description: >-
 
 # Haiwell Cloud SCADA Develop — Modular Agent Skill (v2.14.0)
 
-Use the default 3-tool ultra-low-token gateway (`haiwell_discover`, `haiwell_call`, `haiwell_execute`) to work with all 75 tools (~1K upfront tokens). Batch multi-step mutations in `haiwell_execute` (`mode: "pipeline"` or `"code"`).
+Use the default 3-tool ultra-low-token gateway (`haiwell_discover`, `haiwell_call`, `haiwell_execute`) to work with all 76 tools (~1K upfront tokens). Batch multi-step mutations in `haiwell_execute` (`mode: "pipeline"` or `"code"`).
 
 ## On-Demand Engineering References
 
@@ -25,6 +25,7 @@ Read ONLY the reference matching your current task:
 ## Non-Negotiable Core Rules
 
 1. **Snapshot before bulk mutations**: Call `haiwell_project_snapshot_rollback` (`CREATE`) before editing tags, logic, or screens.
-2. **Respect honest execution modes**: Filter by `executionMode` (`LIVE_HARDWARE` 11, `FILE_COMPILER` 22, `OFFLINE_WORKSPACE` 42) in `haiwell_discover`.
+2. **Respect honest execution modes**: Filter by `executionMode` (`LIVE_HARDWARE` 11, `FILE_COMPILER` 23, `OFFLINE_WORKSPACE` 42) in `haiwell_discover`.
 3. **Never bypass OT approval gates**: Live PLC writes and hardware deploys require out-of-band operator approval (via URL-mode elicitation or `POST /api/approvals/:challengeId/approve`), never form-mode secrets.
 4. **Spill large artifacts**: Keep default `haiwell://artifact/<id>` receipts unless raw inline SVG/XML is specifically required for `ui://haiwell/hmi-preview` or file export.
+5. **Download full engineering PDFs**: Call `haiwell_project_export_pdf` (or read `haiwell://project/{projectId}/documentation.pdf` / `GET /api/projects/:projectId/documentation.pdf`) to export vector HMI diagrams, system topology, all variables, PLC logic, alarms, and safety audit findings in EN, ZH, or bilingual layout.

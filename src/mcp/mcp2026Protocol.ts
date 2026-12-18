@@ -164,7 +164,7 @@ export function buildServerDiscoverResult(profile: ToolProfile, instructions: st
       'io.haiwell/profile': profile,
       'io.haiwell/executionModes': {
         LIVE_HARDWARE: 11,
-        FILE_COMPILER: 22,
+        FILE_COMPILER: 23,
         OFFLINE_WORKSPACE: 42,
       },
     },

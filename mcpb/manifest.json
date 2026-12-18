@@ -34,7 +34,7 @@
     "tool_profile": {
       "type": "string",
       "title": "Tool Discovery Profile",
-      "description": "gateway (recommended, 3 meta-tools ~1K tokens), core, hmi, plc, iiot, or all (75 tools).",
+      "description": "gateway (recommended, 3 meta-tools ~1K tokens), core, hmi, plc, iiot, or all (76 tools).",
       "default": "gateway",
       "required": false
     },

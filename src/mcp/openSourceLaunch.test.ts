@@ -14,11 +14,11 @@ import { SERVER_VERSION } from './version';
 
 const ROOT = process.cwd();
 
-test('executionMode taxonomy cleanly partitions all 75 tools into 11 LIVE_HARDWARE, 22 FILE_COMPILER, 42 OFFLINE_WORKSPACE', () => {
+test('executionMode taxonomy cleanly partitions all 76 tools into 11 LIVE_HARDWARE, 23 FILE_COMPILER, 42 OFFLINE_WORKSPACE', () => {
   const counts = getExecutionModeCounts(HAIWELL_TOOLS);
-  assert.equal(HAIWELL_TOOLS.length, 75);
+  assert.equal(HAIWELL_TOOLS.length, 76);
   assert.equal(counts.LIVE_HARDWARE, 11);
-  assert.equal(counts.FILE_COMPILER, 22);
+  assert.equal(counts.FILE_COMPILER, 23);
   assert.equal(counts.OFFLINE_WORKSPACE, 42);
   assert.equal(
     counts.LIVE_HARDWARE + counts.FILE_COMPILER + counts.OFFLINE_WORKSPACE,
@@ -44,14 +44,14 @@ test('haiwell_discover filters accurately by executionMode and surfaces counts i
   assert.ok(live.tools.every((t) => t.executionMode === 'LIVE_HARDWARE'));
 
   const compiler = discoverHaiwellTools({ executionMode: 'FILE_COMPILER', limit: 25 });
-  assert.equal(compiler.totalMatches, 22);
+  assert.equal(compiler.totalMatches, 23);
   assert.ok(Array.isArray(compiler.tools));
   assert.ok(compiler.tools.every((t) => t.executionMode === 'FILE_COMPILER'));
 
   const domains = discoverHaiwellTools({ listDomains: true });
-  assert.equal(domains.totalTools, 75);
+  assert.equal(domains.totalTools, 76);
   assert.equal(domains.executionModeCounts?.LIVE_HARDWARE, 11);
-  assert.equal(domains.executionModeCounts?.FILE_COMPILER, 22);
+  assert.equal(domains.executionModeCounts?.FILE_COMPILER, 23);
   assert.equal(domains.executionModeCounts?.OFFLINE_WORKSPACE, 42);
 });
 

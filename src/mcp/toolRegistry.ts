@@ -23,6 +23,7 @@ import {
   normalizeAgentArgs,
   type HaiwellToolDefinition,
 } from './tools/shared';
+import { defaultArtifactStore, type ArtifactStore } from './artifactStore';
 import type { HaiwellProjectStore } from './projectStore';
 import type { HaiwellDomain, ToolExecutionMode, ToolSafetyTier } from './types';
 
@@ -121,6 +122,7 @@ const CORE_PROFILE_TOOLS = new Set([
   'haiwell_project_audit_safety',
   'haiwell_project_export',
   'haiwell_project_export_hwexport',
+  'haiwell_project_export_pdf',
   'haiwell_release_package_build',
   'haiwell_device_add',
   'haiwell_plc_live_probe',
@@ -276,7 +278,8 @@ function resolveTargetProjectId(toolName: string, args: Record<string, unknown>)
 export async function invokeHaiwellTool(
   toolName: string,
   rawArgs: unknown,
-  store: HaiwellProjectStore
+  store: HaiwellProjectStore,
+  artifactStore: ArtifactStore = defaultArtifactStore
 ): Promise<InvokeToolResult> {
   const start = performance.now();
   const tool = HAIWELL_TOOLS.find((t) => t.name === toolName);
@@ -397,7 +400,7 @@ export async function invokeHaiwellTool(
   }
 
   try {
-    const data = await tool.handler(parsed.data, store);
+    const data = await tool.handler(parsed.data, store, artifactStore);
     const result: InvokeToolResult = {
       ok: true,
       tool: tool.name,

@@ -904,8 +904,8 @@ test('M4: haiwell_release_package_build writes SHA-256 bundle + rollback script,
     assert.equal(data2.hardwareDeployHandoff.approvedBy, 'commissioning-lead@factory');
     assert.equal(data2.hardwareDeployHandoff.releaseId, data1.manifest.releaseId);
 
-    // Confirm catalog count matches 75
-    assert.equal(HAIWELL_TOOLS.length, 75);
+    // Confirm catalog count matches 76
+    assert.equal(HAIWELL_TOOLS.length, 76);
   } finally {
     if (prevWorkspace === undefined) delete process.env.HAIWELL_WORKSPACE_DIR;
     else process.env.HAIWELL_WORKSPACE_DIR = prevWorkspace;

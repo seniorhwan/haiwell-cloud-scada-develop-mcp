@@ -35,9 +35,10 @@ function collectArtifactUris(value: unknown, out: string[] = [], depth = 0): str
   }
   const obj = asRecord(value);
   if (!obj) return out;
-  if (obj._artifact === true && typeof obj.uri === 'string') {
+  if (obj._artifact === true && (typeof obj.resourceUri === 'string' || typeof obj.uri === 'string')) {
+    const uri = typeof obj.resourceUri === 'string' ? obj.resourceUri : String(obj.uri);
     const bytes = typeof obj.bytes === 'number' ? ` (${obj.bytes} B)` : '';
-    out.push(`${obj.uri}${bytes}`);
+    out.push(`${uri}${bytes}`);
     return out;
   }
   for (const v of Object.values(obj)) {
@@ -122,6 +123,12 @@ export function formatToolSummaryText(result: ToolResultEnvelope): string {
       'stepsExecuted',
       'revision',
       'challengeId',
+      'fileName',
+      'pageCount',
+      'bytes',
+      'downloadUrl',
+      'projectPdfUrl',
+      'savedPath',
     ];
     for (const key of scalarKeys) {
       const val = data[key];

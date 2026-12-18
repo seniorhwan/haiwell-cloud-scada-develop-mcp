@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod';
+import type { ArtifactStore } from '../artifactStore';
 import type { HaiwellProjectStore } from '../projectStore';
 import type {
   HaiwellDomain,
@@ -38,6 +39,7 @@ export const LIVE_HARDWARE_TOOL_NAMES = new Set<string>([
 
 export const FILE_COMPILER_TOOL_NAMES = new Set<string>([
   'haiwell_project_export_hwexport',
+  'haiwell_project_export_pdf',
   'haiwell_project_export',
   'haiwell_project_import_hwrun',
   'haiwell_project_audit_safety',
@@ -90,7 +92,11 @@ export interface HaiwellToolDefinition<TShape extends z.ZodRawShape = z.ZodRawSh
   description: string;
   inputSchema: z.ZodObject<TShape>;
   sampleInput: Record<string, unknown>;
-  handler: (input: z.infer<z.ZodObject<TShape>>, store: HaiwellProjectStore) => Promise<unknown> | unknown;
+  handler: (
+    input: z.infer<z.ZodObject<TShape>>,
+    store: HaiwellProjectStore,
+    artifactStore?: ArtifactStore
+  ) => Promise<unknown> | unknown;
 }
 
 export function defineTool<TShape extends z.ZodRawShape>(

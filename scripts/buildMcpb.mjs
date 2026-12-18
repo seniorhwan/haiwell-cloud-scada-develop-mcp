@@ -124,6 +124,9 @@ const bundled = await build({
   minify: true,
   sourcemap: false,
   external: nodeBuiltins,
+  alias: {
+    pdfkit: path.join(ROOT, 'node_modules', 'pdfkit', 'js', 'pdfkit.standalone.js'),
+  },
   banner: {
     js: [
       '#!/usr/bin/env node',

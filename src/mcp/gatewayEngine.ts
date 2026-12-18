@@ -357,7 +357,7 @@ export async function executeDeclarativePipeline(
     }
 
     const resolvedArgs = resolvePipelineValue(step.args ?? {}, stepResults) as Record<string, unknown>;
-    const res = await invokeHaiwellTool(step.tool, resolvedArgs, store);
+    const res = await invokeHaiwellTool(step.tool, resolvedArgs, store, artifactStore);
     stepResults.set(step.id, res);
     stepReceipts.push({
       id: step.id,
@@ -645,7 +645,7 @@ export async function executeCodeModeSandbox(
         }
       }
 
-      invokeHaiwellTool(cleanName, plainArgs, store)
+      invokeHaiwellTool(cleanName, plainArgs, store, artifactStore)
         .then((res) => {
           callTrace.push({
             tool: cleanName,
@@ -784,7 +784,7 @@ export async function executeCodeModeSandbox(
 // ────────────────────────────────────────────────────────────────────────────
 
 export const GATEWAY_DISCOVER_SCHEMA = {
-  query: z.string().max(120).optional().describe('Keyword search across all 75 Haiwell tools'),
+  query: z.string().max(120).optional().describe('Keyword search across all 76 Haiwell tools'),
   domain: z
     .enum([
       'project',
@@ -856,7 +856,7 @@ export const GATEWAY_TOOL_SPECS = [
     name: 'haiwell_discover' as const,
     title: 'Discover Haiwell Tools & Schemas',
     description:
-      'Search all 75 Haiwell SCADA/PLC/HMI tools by keyword or domain, list all 15 domains, or hydrate compact/full JSON schemas for specific tool names on demand.',
+      'Search all 76 Haiwell SCADA/PLC/HMI tools by keyword or domain, list all 15 domains, or hydrate compact/full JSON schemas for specific tool names on demand.',
     inputShape: GATEWAY_DISCOVER_SCHEMA,
     annotations: {
       title: 'Discover Haiwell Tools & Schemas',
@@ -961,7 +961,7 @@ export async function invokeGatewayTool(
         ...(parsed.data.idempotencyKey ? { idempotencyKey: parsed.data.idempotencyKey } : {}),
         ...(parsed.data.expectedRevision !== undefined ? { expectedRevision: parsed.data.expectedRevision } : {}),
       };
-      const raw = await invokeHaiwellTool(parsed.data.tool, mergedArgs, store);
+      const raw = await invokeHaiwellTool(parsed.data.tool, mergedArgs, store, artifactStore);
       const shaped = shapeToolResultForMcp(raw, {
         inline: parsed.data.inline,
         fields: parsed.data.fields,

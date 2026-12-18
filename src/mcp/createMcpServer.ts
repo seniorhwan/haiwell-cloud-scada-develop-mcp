@@ -20,6 +20,7 @@ import {
   HMI_PREVIEW_APP_URI,
 } from './hmiPreviewApp';
 import { resolveVisualUiMeta } from './mcp2026Protocol';
+import { compileProjectPdfDossier } from './pdfDossierCompiler';
 import { defaultProjectStore, type HaiwellProjectStore } from './projectStore';
 import { SERVER_VERSION } from './version';
 import {
@@ -37,14 +38,15 @@ import {
 import { buildMcpToolResponse, type ToolResultEnvelope } from './toolResponseFormatter';
 
 const GATEWAY_INSTRUCTIONS =
-  'Haiwell Cloud SCADA 3.50.x headless MCP gateway (75 industrial tools across 15 domains; supports MCP 2026-07-28 & 2025-03-26). ' +
+  'Haiwell Cloud SCADA 3.50.x headless MCP gateway (76 industrial tools across 15 domains; supports MCP 2026-07-28 & 2025-03-26). ' +
   'Use haiwell_discover(query/domain/executionMode/names) to search tools & hydrate schemas on demand; ' +
   'haiwell_call(tool,args) for one-off calls; haiwell_execute(mode="pipeline"|"code") to batch multi-step workflows in 1 turn without intermediate token bloat. ' +
-  'Large artifacts (.hwExport XML, SVGs, scripts) spill to haiwell://artifact/<id> receipts by default (pass inline:true to include raw text or render inline in ui://haiwell/hmi-preview). ' +
+  'Use haiwell_project_export_pdf to compile downloadable vector PDF engineering dossiers (HTTP URL, MCP binary blob, or sandboxed local save). ' +
+  'Large artifacts (.hwExport XML, SVGs, PDFs, scripts) spill to haiwell://artifact/<id> receipts by default (pass inline:true to include raw text or render inline in ui://haiwell/hmi-preview). ' +
   'Physical PLC writes and hardware HMI deploys always require out-of-band human approval.';
 
 const DIRECT_INSTRUCTIONS =
-  'Headless Haiwell Cloud SCADA 3.50.x MCP server (MCP 2026-07-28 & 2025-03-26). Validate PLC addresses/IEC 61131-3 logic, run HMI design/spatial audits & FAT before export. ' +
+  'Headless Haiwell Cloud SCADA 3.50.x MCP server (MCP 2026-07-28 & 2025-03-26). Validate PLC addresses/IEC 61131-3 logic, run HMI design/spatial audits & FAT before export, and use haiwell_project_export_pdf for complete downloadable vector PDF dossiers. ' +
   'Large outputs spill to haiwell://artifact/<id> receipts by default (pass inline:true to include full content or render inline in ui://haiwell/hmi-preview).';
 
 export function getMcpServerInstructions(profile: ToolProfile): string {
@@ -118,7 +120,7 @@ export function createHaiwellMcpServer(
           const inline = args?.inline === true;
           const cleanArgs: Record<string, unknown> = { ...(args ?? {}) };
           delete cleanArgs.inline;
-          const raw = await invokeHaiwellTool(tool.name, cleanArgs, store);
+          const raw = await invokeHaiwellTool(tool.name, cleanArgs, store, artifactStore);
           const { result } = shapeToolResultForMcp(raw, { inline, artifactStore });
           return buildMcpToolResponse(result as unknown as ToolResultEnvelope, { uiMeta: toolUiMeta });
         }
@@ -172,6 +174,40 @@ export function createHaiwellMcpServer(
     );
   }
 
+  // Register dynamic Vector PDF Engineering Dossier ResourceTemplate BEFORE generic {section}
+  // so `haiwell://project/{projectId}/documentation.pdf` resolves to the binary PDF blob handler.
+  server.registerResource(
+    'Dynamic Project PDF Engineering Dossier',
+    new ResourceTemplate('haiwell://project/{projectId}/documentation.pdf', {
+      list: async () => ({
+        resources: store.listProjects().map((p) => ({
+          uri: `haiwell://project/${p.id}/documentation.pdf`,
+          name: `${p.id}-dossier-rev${p.revision}.pdf`,
+          mimeType: 'application/pdf',
+        })),
+      }),
+    }),
+    {
+      description:
+        'Full vector PDF engineering documentation package (HMI diagrams, network topology, variables/I/O, PLC logic, alarms, IIoT, safety audit) as a binary MCP blob.',
+      mimeType: 'application/pdf',
+    },
+    async (uri, variables) => {
+      const projectId = String(variables.projectId ?? '');
+      const project = store.getProject(projectId);
+      const compiled = await compileProjectPdfDossier(project);
+      return {
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: 'application/pdf',
+            blob: compiled.buffer.toString('base64'),
+          },
+        ],
+      };
+    }
+  );
+
   // Register dynamic MCP ResourceTemplates so ANY agent-created project/screen/artifact is readable!
   server.registerResource(
     'Dynamic Project Artifact',
@@ -223,7 +259,7 @@ export function createHaiwellMcpServer(
     }
   );
 
-  // Register dynamic Spilled Artifact ResourceTemplates (full and line-sliced)
+  // Register dynamic Spilled Artifact ResourceTemplates (full text/binary and line-sliced)
   server.registerResource(
     'Spilled Tool Artifact',
     new ResourceTemplate('haiwell://artifact/{artifactId}', {
@@ -236,10 +272,15 @@ export function createHaiwellMcpServer(
       }),
     }),
     {
-      description: 'Read full lossless content of any spilled tool artifact (.hwExport XML, SVG, scripts, catalogs).',
+      description: 'Read full lossless content of any spilled tool artifact (.hwExport XML, SVG, PDF dossier blob, scripts, catalogs).',
     },
     async (uri) => {
       const payload = readHaiwellResource(uri.href, store, artifactStore);
+      if (payload.blob !== undefined) {
+        return {
+          contents: [{ uri: uri.href, mimeType: payload.mimeType, blob: payload.blob }],
+        };
+      }
       return {
         contents: [{ uri: uri.href, mimeType: payload.mimeType, text: payload.text }],
       };

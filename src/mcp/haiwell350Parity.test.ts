@@ -4,8 +4,8 @@ import { HaiwellProjectStore } from './projectStore';
 import { HAIWELL_TOOLS, invokeHaiwellTool } from './toolRegistry';
 import { REAL_HAIWELL_350_TREE_NODES } from './hmiSpatialEngine';
 
-test('Haiwell Cloud Scada 3.50.x parity: 75 total tools cover all 22 real Project Browser nodes + desktop automation + visual readability + end-to-end commissioning', () => {
-  assert.equal(HAIWELL_TOOLS.length, 75);
+test('Haiwell Cloud Scada 3.50.x parity: 76 total tools cover all 22 real Project Browser nodes + desktop automation + visual readability + vector PDF dossier + end-to-end commissioning', () => {
+  assert.equal(HAIWELL_TOOLS.length, 76);
   assert.equal(REAL_HAIWELL_350_TREE_NODES.length, 22);
 });
 

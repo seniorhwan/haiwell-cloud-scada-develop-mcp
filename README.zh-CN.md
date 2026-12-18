@@ -93,7 +93,7 @@ command = "npx"
 args = ["-y", "haiwell-cloud-scada-mcp"]
 ```
 
-如希望客户端直接列出全部 75 个工具（上下文占用更高）：
+如希望客户端直接列出全部 76 个工具（上下文占用更高）：
 
 ```json
 {
@@ -112,12 +112,12 @@ args = ["-y", "haiwell-cloud-scada-mcp"]
 
 ## 透明工具能力分级：真实硬件 vs 文件编译 vs 离线工作区
 
-全部 **75 个工具**在 `haiwell_discover`、`GET /api/manifest` 与 `/llms.txt` 中均明确标注 `executionMode`，绝不混淆模拟与真实硬件操作：
+全部 **76 个工具**在 `haiwell_discover`、`GET /api/manifest` 与 `/llms.txt` 中均明确标注 `executionMode`，绝不混淆模拟与真实硬件操作：
 
 | 执行模式 | 数量 | 实际能力边界 | 代表工具 |
 | :--- | :---: | :--- | :--- |
 | **`LIVE_HARDWARE`** | **11** | 直接通过 Modbus TCP 连接物理 PLC，或操作本机 Windows 海为云组态 (`3.50.x`) 与加密 `.hwdev` 数据库。受白名单与人工审批门禁双重保护。 | `haiwell_plc_live_probe`（Modbus TCP + 4 种 32 位字节序自检）、`haiwell_plc_live_write_gated`、`haiwell_plc_loop_check`、`haiwell_project_import_hwdev`、`haiwell_hwdev_diff_plan`、`haiwell_desktop_inspect`、`haiwell_desktop_launch`、`haiwell_desktop_deploy_hwexport`、`haiwell_desktop_compile_hwrun`、`haiwell_approval_gate_manage` |
-| **`FILE_COMPILER`** | **22** | 离线确定性编译器、导入器、静态分析与视觉/空间审校工具，直接生成或校验真实海为工程产物（`.hwExport` XML、`.hwrun`、Strict-ES5 海为脚本、IEC 61131-3 ST、ISA-101 SVG、NodeSet2 XML、签名发布包）。 | `haiwell_project_export_hwexport`、`haiwell_project_import_hwrun`、`haiwell_project_audit_safety`、`haiwell_hmi_template_instantiate`、`haiwell_hmi_pid_compile`、`haiwell_hmi_design_audit`、`haiwell_hmi_spatial_verify`、`haiwell_iec61131_validate`、`haiwell_script_validate`、`haiwell_fat_suite_run`、`haiwell_release_package_build` |
+| **`FILE_COMPILER`** | **23** | 离线确定性编译器、导入器、静态分析与视觉/空间审校工具，直接生成或校验真实海为工程产物（`.hwExport` XML、`.hwrun`、矢量 PDF 工程交付文档、Strict-ES5 海为脚本、IEC 61131-3 ST、ISA-101 SVG、NodeSet2 XML、签名发布包）。 | `haiwell_project_export_hwexport`、`haiwell_project_export_pdf`、`haiwell_project_import_hwrun`、`haiwell_project_audit_safety`、`haiwell_hmi_template_instantiate`、`haiwell_hmi_pid_compile`、`haiwell_hmi_design_audit`、`haiwell_hmi_spatial_verify`、`haiwell_iec61131_validate`、`haiwell_script_validate`、`haiwell_fat_suite_run`、`haiwell_release_package_build` |
 | **`OFFLINE_WORKSPACE`** | **42** | 内存数字孪生工程区，用于变量建模、扫描周期仿真、报警/配方/MQTT 云平台建模与工程快照回滚，零现场停机风险。 | `haiwell_project_manage`、`haiwell_tag_manage`、`haiwell_plc_scan_simulate`、`haiwell_alarm_manage`、`haiwell_recipe_manage`、`haiwell_mqtt_iiot_configure`、`haiwell_project_snapshot_rollback` |
 
 可在智能体中直接按执行模式筛选工具：

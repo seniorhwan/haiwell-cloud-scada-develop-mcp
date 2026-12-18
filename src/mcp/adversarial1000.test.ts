@@ -1107,7 +1107,7 @@ test('9. Live headless HTTP & MCP Streamable HTTP wire protocol handles 120+ mal
 
     const templatesList = await mcpPost({ jsonrpc: '2.0', id: 3, method: 'resources/templates/list', params: {} });
     const templates = (templatesList.body.result as { resourceTemplates: unknown[] }).resourceTemplates;
-    assert.equal(templates.length, 4);
+    assert.equal(templates.length, 5);
 
     // Create a brand new project via MCP tools/call AND read its dynamic ResourceTemplate URI!
     const created = await mcpPost({
