@@ -33,6 +33,9 @@ jobs:
       - name: Type-check
         run: npm run lint
 
+      - name: Run architectural verification guards
+        run: npm run verify:guards
+
       - name: Build CLI, server, and .mcpb bundles
         run: npm run build:mcpb
 

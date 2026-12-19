@@ -15,7 +15,8 @@
 
 import { HMI_PREVIEW_APP_URI } from './hmiPreviewApp';
 import { SERVER_VERSION } from './version';
-import type { ToolProfile } from './toolRegistry';
+import { HAIWELL_TOOLS, type ToolProfile } from './toolRegistry';
+import { getExecutionModeCounts } from './tools/shared';
 
 export const MCP_LATEST_VERSION = '2026-07-28' as const;
 export const MCP_LEGACY_VERSION = '2025-03-26' as const;
@@ -162,11 +163,7 @@ export function buildServerDiscoverResult(profile: ToolProfile, instructions: st
     _meta: {
       ...buildServerInfoMeta(),
       'io.haiwell/profile': profile,
-      'io.haiwell/executionModes': {
-        LIVE_HARDWARE: 11,
-        FILE_COMPILER: 23,
-        OFFLINE_WORKSPACE: 42,
-      },
+      'io.haiwell/executionModes': getExecutionModeCounts(HAIWELL_TOOLS),
     },
     instructions,
     ttlMs: 3_600_000,

@@ -104,11 +104,35 @@ function containsCjk(value: unknown): boolean {
   return false;
 }
 
+export interface EmbeddedFontBundle {
+  sans: string | null;
+  sansBold: string | null;
+  sansItalic: string | null;
+  sansBoldItalic: string | null;
+  mono: string | null;
+  monoBold: string | null;
+  cjk: string | null;
+}
+
+function firstExistingFile(candidates: Array<string | undefined>): string | null {
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {
+      // Ignore unreadable system font path
+    }
+  }
+  return null;
+}
+
 let cachedCjkFontPath: string | null | undefined;
 
 export function discoverCjkFontPath(): string | null {
   if (cachedCjkFontPath !== undefined) return cachedCjkFontPath;
-  const candidates = [
+  cachedCjkFontPath = firstExistingFile([
     process.env.HAIWELL_PDF_CJK_FONT_PATH?.trim(),
     '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
     '/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc',
@@ -121,20 +145,63 @@ export function discoverCjkFontPath(): string | null {
     '/System/Library/Fonts/STHeiti Light.ttc',
     'C:\\Windows\\Fonts\\msyh.ttc',
     'C:\\Windows\\Fonts\\simhei.ttf',
-  ].filter((p): p is string => Boolean(p));
+  ]);
+  return cachedCjkFontPath;
+}
 
-  for (const candidate of candidates) {
-    try {
-      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-        cachedCjkFontPath = candidate;
-        return cachedCjkFontPath;
-      }
-    } catch {
-      // Ignore unreadable system font path
-    }
-  }
-  cachedCjkFontPath = null;
-  return null;
+let cachedFontBundle: EmbeddedFontBundle | null | undefined;
+
+/**
+ * Discover portable TrueType/OpenType system fonts to embed directly inside generated PDFs.
+ * Embedding avoids unembedded Standard-14 font crashes (e.g. Ghostscript /invalidfont on
+ * minimal Linux containers without URW base35 fonts installed).
+ */
+export function discoverEmbeddedFontBundle(): EmbeddedFontBundle {
+  if (cachedFontBundle) return cachedFontBundle;
+  cachedFontBundle = {
+    sans: firstExistingFile([
+      '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+      '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+      '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+      '/System/Library/Fonts/Supplemental/Arial.ttf',
+      'C:\\Windows\\Fonts\\arial.ttf',
+    ]),
+    sansBold: firstExistingFile([
+      '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+      '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf',
+      '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+      '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
+      'C:\\Windows\\Fonts\\arialbd.ttf',
+    ]),
+    sansItalic: firstExistingFile([
+      '/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf',
+      '/usr/share/fonts/truetype/noto/NotoSans-Italic.ttf',
+      '/System/Library/Fonts/Supplemental/Arial Italic.ttf',
+      'C:\\Windows\\Fonts\\ariali.ttf',
+    ]),
+    sansBoldItalic: firstExistingFile([
+      '/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf',
+      '/usr/share/fonts/truetype/noto/NotoSans-BoldItalic.ttf',
+      '/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf',
+      'C:\\Windows\\Fonts\\arialbi.ttf',
+    ]),
+    mono: firstExistingFile([
+      '/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf',
+      '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
+      '/System/Library/Fonts/Supplemental/Courier New.ttf',
+      'C:\\Windows\\Fonts\\consola.ttf',
+      'C:\\Windows\\Fonts\\cour.ttf',
+    ]),
+    monoBold: firstExistingFile([
+      '/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf',
+      '/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf',
+      '/System/Library/Fonts/Supplemental/Courier New Bold.ttf',
+      'C:\\Windows\\Fonts\\consolab.ttf',
+      'C:\\Windows\\Fonts\\courbd.ttf',
+    ]),
+    cjk: discoverCjkFontPath(),
+  };
+  return cachedFontBundle;
 }
 
 const LABELS: Record<string, { en: string; zh: string }> = {
@@ -190,6 +257,20 @@ function safeText(value: unknown, hasCjkFont: boolean, maxLen = 220): string {
   return str || '—';
 }
 
+function formatFooterPageText(page: number, total: number, language: PdfLanguage, hasCjkFont: boolean): string {
+  if (language === 'zh' && hasCjkFont) return `第 ${page} / ${total} 页`;
+  if (language === 'bilingual' && hasCjkFont) return `Page ${page} / ${total}`;
+  return `Page ${page} of ${total}`;
+}
+
+function compactTopologyBadge(raw: string): string {
+  const upper = raw.trim().toUpperCase();
+  if (upper === 'SIGNANDENCRYPT') return 'SIGN+ENC';
+  if (upper === 'SIGN') return 'SIGN';
+  if (upper.length > 9) return `${upper.slice(0, 8)}…`;
+  return upper;
+}
+
 export function sanitizePdfDownloadFileName(raw: string): string {
   const cleaned = raw
     .replace(/[^a-zA-Z0-9._-]+/g, '_')
@@ -239,6 +320,16 @@ interface TableColumn {
   mono?: boolean;
 }
 
+const cachedFontBuffers = new Map<string, Buffer>();
+
+function readCachedFontBuffer(filePath: string): Buffer {
+  const hit = cachedFontBuffers.get(filePath);
+  if (hit) return hit;
+  const buf = fs.readFileSync(filePath);
+  cachedFontBuffers.set(filePath, buf);
+  return buf;
+}
+
 class DossierBuilder {
   readonly doc: PDFKit.PDFDocument;
   readonly pageWidth: number;
@@ -248,6 +339,12 @@ class DossierBuilder {
   readonly headerBottomY = 46;
   readonly footerTopY: number;
   readonly hasCjkFont: boolean;
+  readonly hasSansFont: boolean;
+  readonly hasSansBoldFont: boolean;
+  readonly hasSansItalicFont: boolean;
+  readonly hasSansBoldItalicFont: boolean;
+  readonly hasMonoFont: boolean;
+  readonly hasMonoBoldFont: boolean;
   readonly language: PdfLanguage;
   readonly project: HaiwellProject;
   readonly generatedAt: string;
@@ -267,9 +364,11 @@ class DossierBuilder {
     this.contentWidth = this.pageWidth - this.margin * 2;
     this.footerTopY = this.pageHeight - 36;
 
+    // Zero PDFKit auto-margins so explicit DossierBuilder pagination is the single source of truth;
+    // non-zero bottom margins previously triggered silent blank pages when drawing footers at footerTopY + 6.
     this.doc = new PDFDocument({
       size,
-      margins: { top: 56, bottom: 48, left: this.margin, right: this.margin },
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
       bufferPages: true,
       autoFirstPage: true,
       info: {
@@ -281,34 +380,45 @@ class DossierBuilder {
       },
     });
 
+    const bundle = discoverEmbeddedFontBundle();
+    // Pass raw Buffer bytes (never file path strings) so pdfkit.standalone.js inside .mcpb embeds fonts identically to Node pdfkit
+    const tryRegister = (alias: string, filePath: string | null): boolean => {
+      if (!filePath) return false;
+      try {
+        const fontBytes = readCachedFontBuffer(filePath);
+        this.doc.registerFont(alias, fontBytes);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    this.hasSansFont = tryRegister('Sans', bundle.sans);
+    this.hasSansBoldFont = tryRegister('SansBold', bundle.sansBold);
+    this.hasSansItalicFont = tryRegister('SansItalic', bundle.sansItalic);
+    this.hasSansBoldItalicFont = tryRegister('SansBoldItalic', bundle.sansBoldItalic);
+    this.hasMonoFont = tryRegister('Mono', bundle.mono);
+    this.hasMonoBoldFont = tryRegister('MonoBold', bundle.monoBold);
+
     // Attempt CJK / Unicode font registration when bilingual/zh requested or project contains CJK text
     const needsCjk = options.language !== 'en' || containsCjk(project);
-    let cjkRegistered = false;
-    if (needsCjk) {
-      const fontPath = discoverCjkFontPath();
-      if (fontPath) {
-        try {
-          this.doc.registerFont('CJK', fontPath);
-          cjkRegistered = true;
-        } catch {
-          cjkRegistered = false;
-        }
-      }
-    }
-    this.hasCjkFont = cjkRegistered;
+    this.hasCjkFont = needsCjk ? tryRegister('CJK', bundle.cjk) : false;
   }
 
   fontRegular(text?: string): string {
-    if (this.hasCjkFont && (this.language !== 'en' || (text && CJK_REGEX.test(text)))) {
+    if (this.hasCjkFont && text && CJK_REGEX.test(text)) {
       return 'CJK';
     }
+    if (this.hasSansFont) return 'Sans';
     return 'Helvetica';
   }
 
   fontBold(text?: string): string {
-    if (this.hasCjkFont && (this.language !== 'en' || (text && CJK_REGEX.test(text)))) {
+    if (this.hasCjkFont && text && CJK_REGEX.test(text)) {
       return 'CJK';
     }
+    if (this.hasSansBoldFont) return 'SansBold';
+    if (this.hasSansFont) return 'Sans';
     return 'Helvetica-Bold';
   }
 
@@ -316,7 +426,35 @@ class DossierBuilder {
     if (this.hasCjkFont && text && CJK_REGEX.test(text)) {
       return 'CJK';
     }
+    if (this.hasMonoFont) return 'Mono';
     return 'Courier';
+  }
+
+  private resolveSvgFont(family: string, bold: boolean, italic: boolean, screenHasCjk: boolean): string {
+    if (this.hasCjkFont && screenHasCjk) {
+      return 'CJK';
+    }
+    if (/mono|courier|consolas/i.test(family)) {
+      if (bold && this.hasMonoBoldFont) return 'MonoBold';
+      if (this.hasMonoFont) return 'Mono';
+      return bold ? 'Courier-Bold' : 'Courier';
+    }
+    if (bold && italic) {
+      if (this.hasSansBoldItalicFont) return 'SansBoldItalic';
+      if (this.hasSansBoldFont) return 'SansBold';
+      return 'Helvetica-BoldOblique';
+    }
+    if (bold) {
+      if (this.hasSansBoldFont) return 'SansBold';
+      return 'Helvetica-Bold';
+    }
+    if (italic) {
+      if (this.hasSansItalicFont) return 'SansItalic';
+      if (this.hasSansFont) return 'Sans';
+      return 'Helvetica-Oblique';
+    }
+    if (this.hasSansFont) return 'Sans';
+    return 'Helvetica';
   }
 
   currentPageNumber(): number {
@@ -335,22 +473,38 @@ class DossierBuilder {
     }
   }
 
+  private truncateToWidth(text: string, fontName: string, fontSize: number, maxWidth: number): string {
+    this.doc.font(fontName).fontSize(fontSize);
+    if (this.doc.widthOfString(text) <= maxWidth) return text;
+    let end = text.length;
+    while (end > 1 && this.doc.widthOfString(`${text.slice(0, end)}…`) > maxWidth) {
+      end--;
+    }
+    return `${text.slice(0, Math.max(1, end))}…`;
+  }
+
   drawChapterHeader(section: PdfDossierSection, chapterNum: number): void {
     const title = `${chapterNum}. ${label(section, this.language, this.hasCjkFont)}`;
     this.startNewPage(title);
     this.chapterPages.push({ section, title, pageNumber: this.currentPageNumber() });
 
     const y = this.doc.y;
+    const fontName = this.fontBold(title);
+    const fontSize = this.language === 'bilingual' ? 10.2 : 12;
+    this.doc.font(fontName).fontSize(fontSize);
+    const textHeight = this.doc.heightOfString(title, { width: this.contentWidth - 20 });
+    const bannerH = Math.max(22, Math.ceil(textHeight + 10));
+
     this.doc.save();
-    this.doc.rect(this.margin, y, 4, 22).fill(COLORS.accent);
-    this.doc.rect(this.margin + 4, y, this.contentWidth - 4, 22).fill(COLORS.panelBg);
+    this.doc.rect(this.margin, y, 4, bannerH).fill(COLORS.accent);
+    this.doc.rect(this.margin + 4, y, this.contentWidth - 4, bannerH).fill(COLORS.panelBg);
     this.doc
-      .font(this.fontBold(title))
-      .fontSize(12)
+      .font(fontName)
+      .fontSize(fontSize)
       .fillColor(COLORS.ink)
-      .text(title, this.margin + 12, y + 5, { width: this.contentWidth - 20 });
+      .text(title, this.margin + 12, y + Math.max(5, (bannerH - textHeight) / 2), { width: this.contentWidth - 20 });
     this.doc.restore();
-    this.doc.y = y + 32;
+    this.doc.y = y + bannerH + 10;
   }
 
   drawSubHeading(text: string): void {
@@ -511,11 +665,17 @@ class DossierBuilder {
     this.doc.restore();
     this.doc.y = headerY + 18;
 
-    // Render monospace lines chunked safely across page boundaries
+    // Render monospace lines chunked safely across page boundaries with exact measured height
     const chunkSize = 36;
     for (let i = 0; i < lines.length; i += chunkSize) {
       const slice = lines.slice(i, i + chunkSize).join('\n');
-      const boxH = Math.max(20, slice.split('\n').length * 9.2 + 10);
+      const codeFont = this.fontMono(slice);
+      this.doc.font(codeFont).fontSize(7.2);
+      const measuredH = this.doc.heightOfString(slice, {
+        width: this.contentWidth - 16,
+        lineGap: 1.5,
+      });
+      const boxH = Math.max(20, Math.ceil(measuredH + 12));
       if (this.doc.y + boxH > this.footerTopY - 8) {
         this.startNewPage();
       }
@@ -523,10 +683,10 @@ class DossierBuilder {
       this.doc.save();
       this.doc.rect(this.margin, by, this.contentWidth, boxH).fill(COLORS.codeBg);
       this.doc
-        .font(this.fontMono(bodyText))
+        .font(codeFont)
         .fontSize(7.2)
         .fillColor(COLORS.codeText)
-        .text(slice, this.margin + 8, by + 5, { width: this.contentWidth - 16, lineGap: 1.5 });
+        .text(slice, this.margin + 8, by + 6, { width: this.contentWidth - 16, lineGap: 1.5 });
       this.doc.restore();
       this.doc.y = by + boxH;
     }
@@ -653,21 +813,21 @@ class DossierBuilder {
       const boxH = Math.min(30, leftSlot - 6);
       const by = innerTop + i * leftSlot + (leftSlot - boxH) / 2;
       this.doc.roundedRect(leftX, by, colW, boxH, 3).fillAndStroke(COLORS.white, COLORS.borderDark);
-      const title = dev ? safeText(`${dev.name} (St:${dev.stationId})`, this.hasCjkFont, 28) : 'Internal Tags Only';
-      const sub = dev
+      const rawTitle = dev ? safeText(`${dev.name} (St:${dev.stationId})`, this.hasCjkFont, 40) : 'Internal Tags Only';
+      const titleFont = this.fontBold(rawTitle);
+      const title = this.truncateToWidth(rawTitle, titleFont, 7, colW - 10);
+      const rawSub = dev
         ? dev.transport === 'RTU'
           ? `${dev.protocol} · ${dev.serialPort ?? 'COM1'} ${dev.baudRate ?? 9600}`
           : `${dev.protocol} · ${dev.host ?? '0.0.0.0'}:${dev.port ?? 502}`
         : 'No external PLC drivers configured';
-      this.doc.font(this.fontBold(title)).fontSize(7).fillColor(COLORS.ink).text(title, leftX + 5, by + 4, {
-        width: colW - 10,
+      const subFont = this.fontMono(rawSub);
+      const sub = this.truncateToWidth(safeText(rawSub, this.hasCjkFont, 54), subFont, 6.2, colW - 10);
+      this.doc.font(titleFont).fontSize(7).fillColor(COLORS.ink).text(title, leftX + 5, by + 4, {
         lineBreak: false,
-        ellipsis: true,
       });
-      this.doc.font(this.fontMono()).fontSize(6.2).fillColor(COLORS.muted).text(safeText(sub, this.hasCjkFont, 34), leftX + 5, by + 15, {
-        width: colW - 10,
+      this.doc.font(subFont).fontSize(6.2).fillColor(COLORS.muted).text(sub, leftX + 5, by + 15, {
         lineBreak: false,
-        ellipsis: true,
       });
 
       // Orthogonal connector -> center core
@@ -692,20 +852,22 @@ class DossierBuilder {
       const boxH = Math.min(30, rightSlot - 6);
       const by = innerTop + i * rightSlot + (rightSlot - boxH) / 2;
       this.doc.roundedRect(rightX, by, colW, boxH, 3).fillAndStroke(COLORS.white, COLORS.borderDark);
-      this.doc.font(this.fontBold(node.title)).fontSize(7).fillColor(COLORS.ink).text(safeText(node.title, this.hasCjkFont, 26), rightX + 5, by + 4, {
-        width: colW - 40,
+      const badge = compactTopologyBadge(node.badge);
+      const badgeW = 42;
+      const nodeTitleFont = this.fontBold(node.title);
+      const nodeTitle = this.truncateToWidth(safeText(node.title, this.hasCjkFont, 40), nodeTitleFont, 7, colW - badgeW - 12);
+      const nodeSubFont = this.fontRegular(node.subtitle);
+      const nodeSub = this.truncateToWidth(safeText(node.subtitle, this.hasCjkFont, 54), nodeSubFont, 6.2, colW - 10);
+      this.doc.font(nodeTitleFont).fontSize(7).fillColor(COLORS.ink).text(nodeTitle, rightX + 5, by + 4, {
         lineBreak: false,
-        ellipsis: true,
       });
-      this.doc.font(this.fontMono()).fontSize(6).fillColor(COLORS.accentDark).text(node.badge, rightX + colW - 38, by + 4.5, {
-        width: 33,
+      this.doc.font(this.fontMono(badge)).fontSize(5.8).fillColor(COLORS.accentDark).text(badge, rightX + colW - badgeW - 4, by + 4.5, {
+        width: badgeW,
         align: 'right',
         lineBreak: false,
       });
-      this.doc.font(this.fontRegular(node.subtitle)).fontSize(6.2).fillColor(COLORS.muted).text(safeText(node.subtitle, this.hasCjkFont, 34), rightX + 5, by + 15, {
-        width: colW - 10,
+      this.doc.font(nodeSubFont).fontSize(6.2).fillColor(COLORS.muted).text(nodeSub, rightX + 5, by + 15, {
         lineBreak: false,
-        ellipsis: true,
       });
 
       const startX = centerX + centerW;
@@ -783,24 +945,15 @@ class DossierBuilder {
     // Render SVG natively into vector PDF paths
     const svgX = this.margin + (this.contentWidth - drawW) / 2;
     const svgY = frameY + 28;
+    const screenHasCjk = containsCjk(screen);
     try {
       SVGtoPDF(this.doc, svg, svgX, svgY, {
         width: drawW,
         height: drawH,
         preserveAspectRatio: 'xMidYMid meet',
         assumePt: true,
-        fontCallback: (family: string, bold: boolean, italic: boolean) => {
-          if (this.hasCjkFont && (this.language !== 'en' || containsCjk(screen))) {
-            return 'CJK';
-          }
-          if (/mono|courier|consolas/i.test(family)) {
-            return bold ? 'Courier-Bold' : 'Courier';
-          }
-          if (bold && italic) return 'Helvetica-BoldOblique';
-          if (bold) return 'Helvetica-Bold';
-          if (italic) return 'Helvetica-Oblique';
-          return 'Helvetica';
-        },
+        fontCallback: (family: string, bold: boolean, italic: boolean) =>
+          this.resolveSvgFont(family, bold, italic, screenHasCjk),
       });
     } catch {
       // Fallback vector outline if an unusual SVG primitive fails parsing
@@ -882,21 +1035,21 @@ class DossierBuilder {
         .stroke();
 
       let rowY = tocY + 24;
+      const tocFontSize = this.language === 'bilingual' ? 8.1 : 9;
       for (const ch of this.chapterPages) {
         if (rowY > this.footerTopY - 22) break;
-        const chTitle = safeText(ch.title, this.hasCjkFont, 90);
+        const chFont = this.fontRegular(ch.title);
+        const chTitle = this.truncateToWidth(safeText(ch.title, this.hasCjkFont, 120), chFont, tocFontSize, this.contentWidth - 58);
         this.doc
-          .font(this.fontRegular(chTitle))
-          .fontSize(9)
+          .font(chFont)
+          .fontSize(tocFontSize)
           .fillColor(COLORS.body)
           .text(chTitle, this.margin + 4, rowY, {
-            width: this.contentWidth - 60,
             lineBreak: false,
-            ellipsis: true,
           });
         this.doc
           .font(this.fontMono())
-          .fontSize(9)
+          .fontSize(tocFontSize)
           .fillColor(COLORS.accentDark)
           .text(`p. ${ch.pageNumber}`, this.margin + this.contentWidth - 48, rowY, {
             width: 44,
@@ -925,17 +1078,16 @@ class DossierBuilder {
           auditSummary.counts.medium * 5 -
           auditSummary.counts.low * 2
       );
+      const readyStripText = `${ready ? label('ready', this.language, this.hasCjkFont) : label('blocked', this.language, this.hasCjkFont)}   ·   Critical/High: ${blockingCount}  |  Med/Low: ${advisoryCount}  |  Safety Score: ${safetyScore}/100`;
       this.doc.roundedRect(this.margin, stripY, this.contentWidth, 38, 4).fill(ready ? COLORS.passBg : COLORS.warnBg);
       this.doc
-        .font(this.fontBold())
+        .font(this.fontBold(readyStripText))
         .fontSize(8.5)
         .fillColor(ready ? COLORS.passText : COLORS.warnText)
-        .text(
-          `${ready ? label('ready', this.language, this.hasCjkFont) : label('blocked', this.language, this.hasCjkFont)}   ·   Critical/High: ${blockingCount}  |  Med/Low: ${advisoryCount}  |  Safety Score: ${safetyScore}/100`,
-          this.margin + 12,
-          stripY + 13,
-          { width: this.contentWidth - 24, lineBreak: false }
-        );
+        .text(readyStripText, this.margin + 12, stripY + 13, {
+          width: this.contentWidth - 24,
+          lineBreak: false,
+        });
       this.doc.restore();
     }
 
@@ -952,7 +1104,7 @@ class DossierBuilder {
           .fillColor(COLORS.muted)
           .text(hdrLeft, this.margin, 22, { width: this.contentWidth * 0.65, lineBreak: false, ellipsis: true });
         this.doc
-          .font(this.fontMono())
+          .font(this.fontMono(hdrRight))
           .fontSize(7)
           .fillColor(COLORS.subtle)
           .text(hdrRight, this.margin + this.contentWidth * 0.65, 22, {
@@ -969,6 +1121,8 @@ class DossierBuilder {
       }
 
       // Footer rule + left fingerprint + right Page X of Y
+      const footerLeftText = `Haiwell Cloud SCADA MCP v${SERVER_VERSION}  ·  ${this.generatedAt}  ·  Doc:${docFingerprintPrefix}`;
+      const footerPageText = formatFooterPageText(i + 1, totalPages, this.language, this.hasCjkFont);
       this.doc
         .moveTo(this.margin, this.footerTopY)
         .lineTo(this.margin + this.contentWidth, this.footerTopY)
@@ -976,25 +1130,23 @@ class DossierBuilder {
         .strokeColor(COLORS.border)
         .stroke();
       this.doc
-        .font(this.fontMono())
+        .font(this.fontMono(footerLeftText))
         .fontSize(6.8)
         .fillColor(COLORS.subtle)
-        .text(
-          `Haiwell Cloud SCADA MCP v${SERVER_VERSION}  ·  ${this.generatedAt}  ·  Doc:${docFingerprintPrefix}`,
-          this.margin,
-          this.footerTopY + 6,
-          { width: this.contentWidth * 0.72, lineBreak: false, ellipsis: true }
-        );
+        .text(footerLeftText, this.margin, this.footerTopY + 6, {
+          width: this.contentWidth * 0.72,
+          lineBreak: false,
+          ellipsis: true,
+        });
       this.doc
-        .font(this.fontBold())
+        .font(this.fontBold(footerPageText))
         .fontSize(7.2)
         .fillColor(COLORS.muted)
-        .text(
-          `${label('page', this.language, this.hasCjkFont)} ${i + 1} ${label('of', this.language, this.hasCjkFont)} ${totalPages}`,
-          this.margin + this.contentWidth * 0.72,
-          this.footerTopY + 6,
-          { width: this.contentWidth * 0.28, align: 'right', lineBreak: false }
-        );
+        .text(footerPageText, this.margin + this.contentWidth * 0.72, this.footerTopY + 6, {
+          width: this.contentWidth * 0.28,
+          align: 'right',
+          lineBreak: false,
+        });
       this.doc.restore();
     }
   }
@@ -1487,10 +1639,10 @@ export async function compileProjectPdfDossier(
       [
         { header: 'Binding ID', width: 74, mono: true },
         { header: 'Topic', width: 146, mono: true },
-        { header: 'Dir', width: 38, align: 'center' },
+        { header: 'Dir', width: 52, align: 'center' },
         { header: 'QoS', width: 28, align: 'center', mono: true },
         { header: 'Format', width: 64 },
-        { header: 'Bound Tags', width: 164, mono: true },
+        { header: 'Bound Tags', width: 150, mono: true },
       ],
       project.mqtt.bindings.map((b) => [
         b.id,

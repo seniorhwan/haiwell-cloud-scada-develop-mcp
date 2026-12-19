@@ -22,6 +22,41 @@ function sha256Hex(buf: Buffer): string {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
+function hasGhostscript(): boolean {
+  try {
+    execFileSync('gs', ['--version'], { stdio: 'pipe' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function verifyPdfWithGhostscript(buf: Buffer, label: string, expectedPages: number): void {
+  if (!hasGhostscript()) return;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'haiwell-gs-check-'));
+  const pdfPath = path.join(tmpDir, `${label.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`);
+  try {
+    fs.writeFileSync(pdfPath, buf);
+    const out = execFileSync(
+      'gs',
+      ['-dNOPAUSE', '-dBATCH', '-sDEVICE=nullpage', '-dPDFSTOPONERROR', pdfPath],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    assert.ok(
+      !/Error:|Can't find.*font|Unable to substitute|incomplete|may be damaged/i.test(out),
+      `Ghostscript reported rendering/font errors for ${label}:\n${out}`
+    );
+    const pageMatches = out.match(/^Page \d+/gm) ?? [];
+    assert.equal(
+      pageMatches.length,
+      expectedPages,
+      `Ghostscript rendered ${pageMatches.length} pages for ${label}, expected ${expectedPages}`
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
 test('compileProjectPdfDossier compiles complete vector PDF dossier in EN and bilingual EN/ZH modes', async () => {
   const store = new HaiwellProjectStore();
   const project = store.getProject('prj_chiller_plant_01');
@@ -31,11 +66,12 @@ test('compileProjectPdfDossier compiles complete vector PDF dossier in EN and bi
   assert.ok(fullEn.buffer.subarray(-64).toString('latin1').includes('%%EOF'), 'PDF must end with %%EOF');
   assert.equal(fullEn.bytes, fullEn.buffer.length);
   assert.equal(fullEn.sha256, sha256Hex(fullEn.buffer));
-  assert.ok(fullEn.pageCount >= 6, `Expected full dossier >= 6 pages, got ${fullEn.pageCount}`);
+  assert.ok(fullEn.pageCount >= 6 && fullEn.pageCount <= 12, `Expected compact full dossier (6..12 pages), got ${fullEn.pageCount}`);
   assert.ok(fullEn.screensRendered >= 1);
   assert.ok(fullEn.tagsDocumented >= 1);
   assert.ok(fullEn.devicesDocumented >= 1);
   assert.equal(fullEn.sectionsIncluded.length, 8);
+  verifyPdfWithGhostscript(fullEn.buffer, 'full-en', fullEn.pageCount);
 
   // Clone seeded project with Chinese labels to verify bilingual Unicode CJK rendering
   const cloned = structuredClone(project);
@@ -59,6 +95,7 @@ test('compileProjectPdfDossier compiles complete vector PDF dossier in EN and bi
   if (cjkFontPath) {
     assert.equal(bilingual.cjkFontEmbedded, true, 'Container has CJK font installed, expected cjkFontEmbedded=true');
   }
+  verifyPdfWithGhostscript(bilingual.buffer, 'bilingual-subset', bilingual.pageCount);
 });
 
 test('resolveSafePdfOutputPath blocks path traversal, non-PDF extensions, null bytes, and symlink escapes', () => {
@@ -344,7 +381,7 @@ test('Standalone .mcpb bundle compiles PDF without node_modules via pdfkit.stand
             tool: 'haiwell_project_export_pdf',
             args: {
               projectId: 'prj_chiller_plant_01',
-              language: 'en',
+              language: 'bilingual',
               sections: ['cover', 'hmi_screens', 'variables'],
               outputPath: 'standalone_smoke.pdf',
             },
@@ -361,10 +398,13 @@ test('Standalone .mcpb bundle compiles PDF without node_modules via pdfkit.stand
     assert.equal(result.isError ?? false, false);
     assert.equal(result.structuredContent?.ok, true);
     const savedPath = result.structuredContent?.data?.savedPath;
+    const pageCount = result.structuredContent?.data?.pageCount ?? 0;
     assert.ok(savedPath && fs.existsSync(savedPath), 'Standalone .mcpb must write valid PDF to exportDir');
     const savedBuf = fs.readFileSync(savedPath);
     assert.equal(savedBuf.subarray(0, 5).toString('ascii'), '%PDF-');
     assert.equal(sha256Hex(savedBuf), result.structuredContent?.data?.sha256);
+    assert.equal(pageCount, 3, `Expected 3 pages for cover+hmi_screens+variables, got ${pageCount}`);
+    verifyPdfWithGhostscript(savedBuf, 'mcpb-standalone-bilingual', pageCount);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

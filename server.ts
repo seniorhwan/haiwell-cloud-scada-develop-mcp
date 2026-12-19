@@ -1113,6 +1113,7 @@ export function createApp(
                         type: 'string',
                         enum: [
                           'initialize',
+                          'server/discover',
                           'notifications/initialized',
                           'ping',
                           'tools/list',
@@ -1132,7 +1133,10 @@ export function createApp(
             },
             responses: { '200': { description: 'JSON-RPC 2.0 MCP response' }, '202': { description: 'Notification accepted' } },
           },
+          get: { summary: 'Stateless Streamable HTTP SSE probe (returns 405 Method Not Allowed)', responses: { '405': { description: 'POST required' } } },
+          delete: { summary: 'Stateless session termination no-op', responses: { '204': { description: 'No Content' } } },
         },
+        '/api/health': { get: { summary: 'Health check, supported MCP versions, and capability counts', responses: { '200': { description: 'Health JSON' } } } },
         '/api/rpc': {
           post: {
             summary: 'Direct low-latency tool invocation (single or sequential batch array up to 100 calls)',
@@ -1155,7 +1159,16 @@ export function createApp(
           },
         },
         '/api/manifest': { get: { summary: 'Complete capability matrix, JSON schemas, resources, prompts, and IDE configs', responses: { '200': { description: 'Manifest JSON' } } } },
+        '/openapi.json': { get: { summary: 'OpenAPI 3.1.0 machine-readable API specification', responses: { '200': { description: 'OpenAPI JSON' } } } },
         '/llms.txt': { get: { summary: 'Plain-text machine-readable agent index', responses: { '200': { description: 'text/plain' } } } },
+        '/api/skills/skill.md': { get: { summary: 'Dynamic Agent Skill markdown document', responses: { '200': { description: 'text/markdown' } } } },
+        '/api/skills/{client}': {
+          get: {
+            summary: 'Pre-built MCP client configuration snippet',
+            parameters: [{ name: 'client', in: 'path', required: true, schema: { type: 'string', enum: ['vscode', 'antigravity', 'claude-code', 'codex'] } }],
+            responses: { '200': { description: 'Client config JSON' }, '404': { description: 'Unknown client' } },
+          },
+        },
         '/api/projects/{projectId}/export': {
           get: {
             summary: 'Export complete Haiwell Cloud SCADA project artifact bundle',
@@ -1195,6 +1208,34 @@ export function createApp(
               { name: 'endLine', in: 'query', required: false, schema: { type: 'integer' } },
             ],
             responses: { '200': { description: 'Raw artifact or paginated JSON slice' }, '404': { description: 'Artifact not found or expired' } },
+          },
+        },
+        '/api/approvals': {
+          get: {
+            summary: 'Out-of-band human approval gate queue (never exposed as an MCP tool)',
+            parameters: [{ name: 'status', in: 'query', required: false, schema: { type: 'string', enum: ['PENDING', 'APPROVED', 'CONSUMED', 'REJECTED', 'EXPIRED'] } }],
+            responses: { '200': { description: 'Approval challenge queue JSON' } },
+          },
+        },
+        '/api/approvals/{challengeId}': {
+          get: {
+            summary: 'Inspect a single out-of-band human approval challenge',
+            parameters: [{ name: 'challengeId', in: 'path', required: true, schema: { type: 'string' } }],
+            responses: { '200': { description: 'Approval challenge details JSON' }, '404': { description: 'Challenge not found' } },
+          },
+        },
+        '/api/approvals/{challengeId}/approve': {
+          post: {
+            summary: 'Human operator sign-off to approve a pending OT write/deploy challenge',
+            parameters: [{ name: 'challengeId', in: 'path', required: true, schema: { type: 'string' } }],
+            responses: { '200': { description: 'Approved challenge and single-use token' }, '400': { description: 'Approval failed' } },
+          },
+        },
+        '/api/approvals/{challengeId}/reject': {
+          post: {
+            summary: 'Human operator rejection of a pending OT write/deploy challenge',
+            parameters: [{ name: 'challengeId', in: 'path', required: true, schema: { type: 'string' } }],
+            responses: { '200': { description: 'Rejected challenge JSON' }, '400': { description: 'Rejection failed' } },
           },
         },
       },

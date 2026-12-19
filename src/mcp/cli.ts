@@ -3,7 +3,7 @@
  *
  * Usage:
  *   npx -y haiwell-cloud-scada-mcp                    # stdio MCP transport (default, gateway profile ~1K tokens)
- *   npx -y haiwell-cloud-scada-mcp --profile=all      # stdio MCP transport with all 75 tools exposed directly
+ *   npx -y haiwell-cloud-scada-mcp --profile=all      # stdio MCP transport with all 76 tools exposed directly
  *   npx -y haiwell-cloud-scada-mcp --http --port 3000 # Streamable HTTP MCP + REST API server
  *   npx -y haiwell-cloud-scada-mcp --version
  *   npx -y haiwell-cloud-scada-mcp --help
