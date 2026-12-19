@@ -226,7 +226,7 @@ export function buildHmiPreviewAppHtml(): string {
         attrs.forEach(function (attr) {
           var name = attr.name.toLowerCase();
           var val = (attr.value || '').replace(/\\s+/g, '').toLowerCase();
-          if (name.indexOf('on') === 0 || name === 'style' || val.indexOf('javascript:') >= 0 || val.indexOf('data:') >= 0) {
+          if (name.indexOf('on') === 0 || name === 'style' || val.indexOf('javascript:') >= 0 || val.indexOf('vbscript:') >= 0 || val.indexOf('data:') >= 0) {
             node.removeAttribute(attr.name);
           }
           if ((name === 'href' || name === 'xlink:href') && !/^#[a-zA-Z_][a-zA-Z0-9_.-]*$/.test((attr.value || '').trim())) {
@@ -237,6 +237,7 @@ export function buildHmiPreviewAppHtml(): string {
       }
 
       function mountSvg(svgMarkup, meta) {
+        if (typeof svgMarkup !== 'string' || svgMarkup.length > 2 * 1024 * 1024) return;
         var parser = new DOMParser();
         var doc = parser.parseFromString(svgMarkup, 'image/svg+xml');
         var root = doc.documentElement;
@@ -288,6 +289,7 @@ export function buildHmiPreviewAppHtml(): string {
       }
 
       window.addEventListener('message', function (event) {
+        if (window.parent !== window && event.source !== window.parent) return;
         var msg = event.data;
         if (!msg || typeof msg !== 'object') return;
         if (msg.method === 'ui/notifications/tool-result' && msg.params) {

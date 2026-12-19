@@ -525,8 +525,8 @@ export function instantiateFaceplate(
   });
 }
 
-function escapeXml(str: string): string {
-  return str
+function escapeXml(str: unknown): string {
+  return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

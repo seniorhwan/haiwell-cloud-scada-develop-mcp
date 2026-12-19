@@ -136,24 +136,38 @@ check(
   'drawCodeBlock must measure exact height using heightOfString to prevent overflow'
 );
 
-// 5. OpenAPI <-> Express route parity
+// 5. OpenAPI <-> Express route & HTTP method parity
 const serverTs = readUtf8('server.ts');
 const routeMatches = [...serverTs.matchAll(/app\.(get|post|put|patch|delete)\(\s*'([^']+)'/g)];
-const expressRoutes = [...new Set(routeMatches.map((m) => `${m[1].toUpperCase()} ${m[2].replace(/:([a-zA-Z0-9_]+)/g, '{$1}')}`))];
+const expressRoutes = [
+  ...new Set(
+    routeMatches.map((m) => ({
+      method: m[1].toLowerCase(),
+      path: m[2].replace(/:([a-zA-Z0-9_]+)/g, '{$1}'),
+    }))
+  ),
+];
 const openApiStart = serverTs.indexOf("app.get('/openapi.json'");
-const openApiBlock = openApiStart >= 0 ? serverTs.slice(openApiStart, serverTs.indexOf('// Strict JSON-only 404 fallback')) : '';
+const openApiBlock =
+  openApiStart >= 0 ? serverTs.slice(openApiStart, serverTs.indexOf('// Strict JSON-only 404 fallback')) : '';
 
-const missingOpenApiPaths = [];
+const missingOpenApiRoutes = [];
 for (const route of expressRoutes) {
-  const [, routePath] = route.split(' ');
-  if (!openApiBlock.includes(`'${routePath}':`)) {
-    missingOpenApiPaths.push(route);
+  const pathIdx = openApiBlock.indexOf(`'${route.path}':`);
+  if (pathIdx < 0) {
+    missingOpenApiRoutes.push(`${route.method.toUpperCase()} ${route.path} (path missing)`);
+    continue;
+  }
+  const nextPathIdx = openApiBlock.indexOf("\n        '/", pathIdx + 1);
+  const pathSlice = nextPathIdx > pathIdx ? openApiBlock.slice(pathIdx, nextPathIdx) : openApiBlock.slice(pathIdx);
+  if (!new RegExp(`\\b${route.method}:\\s*\\{`).test(pathSlice)) {
+    missingOpenApiRoutes.push(`${route.method.toUpperCase()} ${route.path} (method missing)`);
   }
 }
 check(
-  'openapi: 100% route parity with server.ts',
-  missingOpenApiPaths.length === 0,
-  `Routes missing from /openapi.json paths: ${missingOpenApiPaths.join(', ')}`
+  'openapi: 100% route + HTTP method parity with server.ts',
+  missingOpenApiRoutes.length === 0,
+  `Routes/methods missing from /openapi.json paths: ${missingOpenApiRoutes.join(', ')}`
 );
 check(
   'openapi: includes server/discover MCP 2026 method',
@@ -161,17 +175,48 @@ check(
   "/openapi.json /mcp method enum must include 'server/discover'"
 );
 
-// 6. CLI & doc stale tool-count guard (dynamically verify no stale 75/74/73 tools drift)
-const cliTs = readUtf8('src/mcp/cli.ts');
+// 5b. Security invariants: O_NOFOLLOW PDF write, /reject CSRF header, PDF rate limiting, MCP 2026 initialize parity
+const projectToolsTs = readUtf8('src/mcp/tools/projectPlcLogicTools.ts');
 check(
-  'docs: cli.ts comment matches 76 tools',
-  !/all 7[0-5] tools/.test(cliTs) && cliTs.includes('all 76 tools'),
-  'src/mcp/cli.ts comment does not match 76 tools'
+  'security: PDF disk save uses writeBufferSafelyNoFollow (O_NOFOLLOW)',
+  pdfCompiler.includes('O_NOFOLLOW') &&
+    pdfCompiler.includes('targetStat.isSymbolicLink()') &&
+    projectToolsTs.includes('writeBufferSafelyNoFollow(safeTarget'),
+  'PDF disk exports must reject symlinks and write via O_NOFOLLOW'
 );
 check(
-  'docs: mcpb/manifest.json profile description matches 76 tools',
-  JSON.stringify(mcpbManifest).includes('76 tools'),
-  'mcpb/manifest.json does not reference 76 tools'
+  'security: /api/approvals/:challengeId/reject enforces X-Human-Operator-Confirm',
+  /app\.post\('\/api\/approvals\/:challengeId\/reject'[\s\S]{0,600}HUMAN_CONFIRM_HEADER_REQUIRED/.test(serverTs),
+  '/reject route must enforce X-Human-Operator-Confirm when tokens are unset'
+);
+check(
+  'security: heavy /documentation.pdf route is rate-limited',
+  serverTs.includes("const isPdfRoute = normPath.endsWith('/documentation.pdf')"),
+  'server.ts must rate-limit /documentation.pdf requests'
+);
+check(
+  'protocol: MCP 2026 initialize echoes protocolVersion 2026-07-28',
+  protoTs.includes('protocolVersion: MCP_LATEST_VERSION'),
+  'decorate2026JsonRpcResponse must stamp protocolVersion 2026-07-28 on initialize responses'
+);
+
+// 6. Dynamic tool-count parity check (no hardcoded magic numbers)
+const toolFiles = walkFiles(path.join(ROOT, 'src/mcp/tools'), ['.ts']);
+let liveToolCount = 0;
+for (const tf of toolFiles) {
+  const src = fs.readFileSync(tf, 'utf8');
+  liveToolCount += (src.match(/\bname:\s*'haiwell_[a-z0-9_]+'/g) ?? []).length;
+}
+const cliTs = readUtf8('src/mcp/cli.ts');
+check(
+  `docs: cli.ts comment matches live tool count (${liveToolCount})`,
+  cliTs.includes(`all ${liveToolCount} tools`),
+  `src/mcp/cli.ts comment does not match live tool count (${liveToolCount})`
+);
+check(
+  `docs: mcpb/manifest.json profile description matches live tool count (${liveToolCount})`,
+  JSON.stringify(mcpbManifest).includes(`${liveToolCount} tools`),
+  `mcpb/manifest.json does not reference ${liveToolCount} tools`
 );
 
 // 7. GitHub Actions CI hygiene

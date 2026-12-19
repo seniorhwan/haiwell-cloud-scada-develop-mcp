@@ -28,6 +28,7 @@ import {
   compileProjectPdfDossier,
   PDF_DOSSIER_SECTIONS,
   resolveSafePdfOutputPath,
+  writeBufferSafelyNoFollow,
 } from "../pdfDossierCompiler";
 import { isBlockedSsrfHost } from "../protocolAdapters";
 import { validateHaiwellScript } from "../scriptAnalyzer";
@@ -951,8 +952,7 @@ export const PROJECT_PLC_LOGIC_TOOLS: HaiwellToolDefinition[] = [
       let savedPath: string | undefined;
       if (input.outputPath) {
         const safeTarget = resolveSafePdfOutputPath(input.outputPath);
-        fs.mkdirSync(path.dirname(safeTarget), { recursive: true });
-        fs.writeFileSync(safeTarget, compiled.buffer);
+        writeBufferSafelyNoFollow(safeTarget, compiled.buffer);
         savedPath = safeTarget;
       }
 

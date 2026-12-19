@@ -15,6 +15,7 @@ import {
   discoverCjkFontPath,
   resolveSafePdfOutputPath,
   sanitizePdfDownloadFileName,
+  writeBufferSafelyNoFollow,
 } from './pdfDossierCompiler';
 import { HaiwellProjectStore } from './projectStore';
 
@@ -120,6 +121,32 @@ test('resolveSafePdfOutputPath blocks path traversal, non-PDF extensions, null b
       () => resolveSafePdfOutputPath('link_out/evil.pdf', tmpBase),
       /PATH_TRAVERSAL_BLOCKED|symlink/i
     );
+
+    // Direct target-file symlink escape pointing to an existing file outside sandbox
+    const victimFile = path.join(outsideDir, 'victim.pdf');
+    fs.writeFileSync(victimFile, 'ORIGINAL');
+    const targetSymlink = path.join(tmpBase, 'innocent.pdf');
+    fs.symlinkSync(victimFile, targetSymlink);
+    assert.throws(
+      () => resolveSafePdfOutputPath('innocent.pdf', tmpBase),
+      /PATH_TRAVERSAL_BLOCKED|symlink/i
+    );
+
+    // Broken target-file symlink escape pointing outside sandbox
+    const brokenSymlink = path.join(tmpBase, 'broken.pdf');
+    fs.symlinkSync(path.join(outsideDir, 'future_evil.pdf'), brokenSymlink);
+    assert.throws(
+      () => resolveSafePdfOutputPath('broken.pdf', tmpBase),
+      /PATH_TRAVERSAL_BLOCKED|symlink/i
+    );
+
+    // O_NOFOLLOW write helper must refuse writing through a symlink directly
+    assert.throws(() => writeBufferSafelyNoFollow(targetSymlink, Buffer.from('%PDF-test')));
+    assert.equal(fs.readFileSync(victimFile, 'utf8'), 'ORIGINAL');
+
+    // Windows drive-letter & UNC absolute paths blocked on all platforms
+    assert.throws(() => resolveSafePdfOutputPath('C:\\Windows\\evil.pdf', tmpBase), /PATH_TRAVERSAL_BLOCKED/i);
+    assert.throws(() => resolveSafePdfOutputPath('\\\\server\\share\\evil.pdf', tmpBase), /PATH_TRAVERSAL_BLOCKED/i);
 
     const sanitized = sanitizePdfDownloadFileName('My Plant "Rev 1"\r\n../../evil.pdf');
     assert.ok(sanitized.endsWith('.pdf'));
@@ -292,6 +319,63 @@ test('HTTP endpoints serve binary PDF downloads, reject binary line-slicing, and
     assert.equal(sliceRes.status, 400);
     const sliceJson = (await sliceRes.json()) as { error?: { code?: string } };
     assert.equal(sliceJson.error?.code, 'BINARY_ARTIFACT_NOT_SLICEABLE');
+
+    // 5. Invalid PDF query params must return 400 INVALID_QUERY_PARAM (never silently fall back)
+    for (const qs of ['language=klingon', 'paperSize=A0', 'sections=cover,bogus']) {
+      const badRes = await fetch(`${baseUrl}/api/projects/prj_chiller_plant_01/documentation.pdf?${qs}`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      assert.equal(badRes.status, 400, `Expected 400 for ?${qs}, got ${badRes.status}`);
+      const badJson = (await badRes.json()) as { error?: { code?: string } };
+      assert.equal(badJson.error?.code, 'INVALID_QUERY_PARAM');
+    }
+
+    // 6. MCP 2026-07-28 initialize must return protocolVersion 2026-07-28 in BOTH header and body
+    const initRes = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+        'Content-Type': 'application/json',
+        'Mcp-Protocol-Version': '2026-07-28',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 9,
+        method: 'initialize',
+        params: { protocolVersion: '2026-07-28', capabilities: {}, clientInfo: { name: 'verify', version: '1.0' } },
+      }),
+    });
+    assert.equal(initRes.status, 200);
+    assert.equal(initRes.headers.get('mcp-protocol-version'), '2026-07-28');
+    const initJson = (await initRes.json()) as { result?: { protocolVersion?: string; resultType?: string } };
+    assert.equal(initJson.result?.protocolVersion, '2026-07-28');
+    assert.equal(initJson.result?.resultType, 'complete');
+  } finally {
+    srv.closeAllConnections?.();
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
+  }
+});
+
+test('POST /api/approvals/:id/reject enforces X-Human-Operator-Confirm when no tokens are set', async () => {
+  const store = new HaiwellProjectStore();
+  const app = createApp(store, { authToken: '', approvalAdminToken: '' });
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve, reject) => {
+    srv.once('listening', () => resolve());
+    srv.once('error', reject);
+  });
+  const addr = srv.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  try {
+    const blocked = await fetch(`${baseUrl}/api/approvals/fake/reject`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(blocked.status, 403);
+    const blockedJson = (await blocked.json()) as { error?: { code?: string } };
+    assert.equal(blockedJson.error?.code, 'HUMAN_CONFIRM_HEADER_REQUIRED');
   } finally {
     srv.closeAllConnections?.();
     await new Promise<void>((resolve) => srv.close(() => resolve()));

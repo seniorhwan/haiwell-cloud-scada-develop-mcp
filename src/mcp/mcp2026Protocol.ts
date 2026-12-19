@@ -185,11 +185,16 @@ export function decorate2026JsonRpcResponse<T>(
   if (!result) return payload;
 
   const existingMeta = asRecord(result._meta) ?? {};
+  const negotiatedPatch =
+    typeof result.protocolVersion === 'string'
+      ? { protocolVersion: MCP_LATEST_VERSION }
+      : {};
   return {
     ...obj,
     result: {
       resultType: typeof result.resultType === 'string' ? result.resultType : 'complete',
       ...result,
+      ...negotiatedPatch,
       _meta: {
         ...buildServerInfoMeta(),
         ...existingMeta,

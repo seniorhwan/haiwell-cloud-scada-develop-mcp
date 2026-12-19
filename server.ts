@@ -263,11 +263,13 @@ export function createApp(
       return;
     }
 
-    // Apply token-bucket rate limiting on execution endpoints (weighted by batch size for /api/rpc)
-    if (normPath === '/mcp' || normPath === '/api/rpc') {
+    // Apply token-bucket rate limiting on execution & heavy PDF export endpoints
+    const isPdfRoute = normPath.endsWith('/documentation.pdf');
+    if (normPath === '/mcp' || normPath === '/api/rpc' || isPdfRoute) {
       const clientKey = req.ip || req.socket.remoteAddress || 'local';
-      const batchCost =
-        normPath === '/api/rpc' && Array.isArray(req.body)
+      const batchCost = isPdfRoute
+        ? 10
+        : normPath === '/api/rpc' && Array.isArray(req.body)
           ? Math.max(1, Math.min(req.body.length, 100))
           : 1;
       const rl = consumeRateToken(clientKey, batchCost);
@@ -845,19 +847,45 @@ export function createApp(
     try {
       const project = store.getProject(req.params.projectId);
       const rawLang = typeof req.query.language === 'string' ? req.query.language.trim().toLowerCase() : 'en';
-      const language: PdfLanguage =
-        rawLang === 'zh' || rawLang === 'bilingual' || rawLang === 'en' ? rawLang : 'en';
+      if (rawLang !== 'en' && rawLang !== 'zh' && rawLang !== 'bilingual') {
+        res.status(400).json({
+          ok: false,
+          error: { code: 'INVALID_QUERY_PARAM', message: `Unsupported language "${rawLang}". Expected: en, zh, or bilingual.` },
+        });
+        return;
+      }
+      const language: PdfLanguage = rawLang;
+
       const rawPaper = typeof req.query.paperSize === 'string' ? req.query.paperSize.trim().toUpperCase() : 'A4';
-      const paperSize: PdfPaperSize = rawPaper === 'LETTER' ? 'LETTER' : 'A4';
+      if (rawPaper !== 'A4' && rawPaper !== 'LETTER') {
+        res.status(400).json({
+          ok: false,
+          error: { code: 'INVALID_QUERY_PARAM', message: `Unsupported paperSize "${rawPaper}". Expected: A4 or LETTER.` },
+        });
+        return;
+      }
+      const paperSize: PdfPaperSize = rawPaper;
 
       const validSections = new Set<string>(PDF_DOSSIER_SECTIONS);
-      const sections =
-        typeof req.query.sections === 'string' && req.query.sections.trim().length > 0
-          ? (req.query.sections
-              .split(',')
-              .map((s) => s.trim())
-              .filter((s) => validSections.has(s)) as PdfDossierSection[])
-          : undefined;
+      let sections: PdfDossierSection[] | undefined;
+      if (typeof req.query.sections === 'string' && req.query.sections.trim().length > 0) {
+        const requested = req.query.sections
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const invalid = requested.filter((s) => !validSections.has(s));
+        if (invalid.length > 0) {
+          res.status(400).json({
+            ok: false,
+            error: {
+              code: 'INVALID_QUERY_PARAM',
+              message: `Unknown section(s): ${invalid.join(', ')}. Valid: ${PDF_DOSSIER_SECTIONS.join(', ')}.`,
+            },
+          });
+          return;
+        }
+        sections = requested as PdfDossierSection[];
+      }
       const screenIds =
         typeof req.query.screenIds === 'string' && req.query.screenIds.trim().length > 0
           ? req.query.screenIds
@@ -1061,6 +1089,18 @@ export function createApp(
   });
 
   app.post('/api/approvals/:challengeId/reject', (req, res) => {
+    const confirmHeader = String(req.headers['x-human-operator-confirm'] ?? '').trim().toUpperCase();
+    if (!approvalAdminToken && !authToken && confirmHeader !== 'REJECT' && confirmHeader !== 'APPROVE') {
+      res.status(403).json({
+        ok: false,
+        error: {
+          code: 'HUMAN_CONFIRM_HEADER_REQUIRED',
+          message:
+            'When HAIWELL_APPROVAL_ADMIN_TOKEN is not configured, include header "X-Human-Operator-Confirm: REJECT" to confirm out-of-band operator rejection.',
+        },
+      });
+      return;
+    }
     const operatorName =
       typeof req.body?.operatorName === 'string' && req.body.operatorName.trim().length > 0
         ? req.body.operatorName

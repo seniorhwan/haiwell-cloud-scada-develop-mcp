@@ -128,12 +128,16 @@ function firstExistingFile(candidates: Array<string | undefined>): string | null
   return null;
 }
 
-let cachedCjkFontPath: string | null | undefined;
+let cachedCjkFontCacheKey: string | undefined;
+let cachedCjkFontPath: string | null = null;
 
 export function discoverCjkFontPath(): string | null {
-  if (cachedCjkFontPath !== undefined) return cachedCjkFontPath;
+  const envOverride = process.env.HAIWELL_PDF_CJK_FONT_PATH?.trim() || '';
+  const cacheKey = envOverride || '__auto__';
+  if (cachedCjkFontCacheKey === cacheKey) return cachedCjkFontPath;
+  cachedCjkFontCacheKey = cacheKey;
   cachedCjkFontPath = firstExistingFile([
-    process.env.HAIWELL_PDF_CJK_FONT_PATH?.trim(),
+    envOverride || undefined,
     '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
     '/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc',
     '/usr/share/fonts/opentype/noto/NotoSansSC-Regular.otf',
@@ -237,10 +241,17 @@ function label(key: keyof typeof LABELS, language: PdfLanguage, hasCjkFont: bool
 function sanitizeSvgForPdf(svgMarkup: string): string {
   return svgMarkup
     .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<script\b[^>]*\/?>/gi, '')
     .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/<foreignObject\b[^>]*\/?>/gi, '')
     .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')/gi, '')
-    .replace(/(?:xlink:)?href\s*=\s*(?:"(?:https?:|javascript:|data:[^"]*)"|'(?:https?:|javascript:|data:[^']*)')/gi, '');
+    .replace(/<image\b[^>]*\/?>/gi, '')
+    .replace(/<feImage\b[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(
+      /(?:xlink:)?href\s*=\s*(?:"\s*(?:https?:|javascript:|vbscript:|data:)[^"]*"|'\s*(?:https?:|javascript:|vbscript:|data:)[^']*'|(?:https?:|javascript:|vbscript:|data:)[^\s>]+)/gi,
+      ''
+    );
 }
 
 function safeText(value: unknown, hasCjkFont: boolean, maxLen = 220): string {
@@ -287,6 +298,9 @@ export function resolveSafePdfOutputPath(outputPath: string, baseDirOverride?: s
   if (!raw || raw.includes('\0')) {
     throw new Error('INVALID_OUTPUT_PATH: outputPath must be a non-empty .pdf filename or relative path.');
   }
+  if (/^[a-zA-Z]:[\\/]/.test(raw) || raw.startsWith('\\\\')) {
+    throw new Error('PATH_TRAVERSAL_BLOCKED: Absolute drive or UNC paths are not allowed.');
+  }
   if (!raw.toLowerCase().endsWith('.pdf')) {
     throw new Error('INVALID_OUTPUT_PATH: outputPath must end with ".pdf".');
   }
@@ -300,17 +314,65 @@ export function resolveSafePdfOutputPath(outputPath: string, baseDirOverride?: s
       `PATH_TRAVERSAL_BLOCKED: outputPath must resolve strictly inside "${baseDir}". Received "${outputPath}".`
     );
   }
-  // Verify existing parent directory does not symlink outside sandbox
-  const parentDir = path.dirname(resolved);
-  if (fs.existsSync(parentDir)) {
-    const realBase = fs.existsSync(baseDir) ? fs.realpathSync(baseDir) : baseDir;
-    const realParent = fs.realpathSync(parentDir);
-    const realBoundary = realBase.endsWith(path.sep) ? realBase : `${realBase}${path.sep}`;
-    if (realParent !== realBase && !realParent.startsWith(realBoundary)) {
-      throw new Error(`PATH_TRAVERSAL_BLOCKED: Parent directory symlink escapes "${baseDir}".`);
+
+  // Reject any symlink at the target path itself (including broken symlinks!)
+  try {
+    const targetStat = fs.lstatSync(resolved);
+    if (targetStat.isSymbolicLink()) {
+      throw new Error(`PATH_TRAVERSAL_BLOCKED: Target path "${outputPath}" is a symlink.`);
     }
+    if (targetStat.isDirectory()) {
+      throw new Error(`INVALID_OUTPUT_PATH: Target path "${outputPath}" is a directory.`);
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err;
+  }
+
+  // Verify every existing ancestor between baseDir and target is not a symlink escaping the sandbox
+  const realBase = fs.existsSync(baseDir) ? fs.realpathSync(baseDir) : baseDir;
+  const realBoundary = realBase.endsWith(path.sep) ? realBase : `${realBase}${path.sep}`;
+  let cursor = path.dirname(resolved);
+  while (cursor.startsWith(boundary) || cursor === baseDir) {
+    try {
+      const stat = fs.lstatSync(cursor);
+      if (stat.isSymbolicLink()) {
+        const realCursor = fs.existsSync(cursor) ? fs.realpathSync(cursor) : '';
+        if (!realCursor || (realCursor !== realBase && !realCursor.startsWith(realBoundary))) {
+          throw new Error(`PATH_TRAVERSAL_BLOCKED: Parent directory symlink escapes "${baseDir}".`);
+        }
+        throw new Error(`PATH_TRAVERSAL_BLOCKED: Symlinked parent directory inside "${baseDir}" is disallowed.`);
+      }
+      const realCursor = fs.realpathSync(cursor);
+      if (realCursor !== realBase && !realCursor.startsWith(realBoundary)) {
+        throw new Error(`PATH_TRAVERSAL_BLOCKED: Parent directory resolves outside "${baseDir}".`);
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err;
+    }
+    if (cursor === baseDir) break;
+    const next = path.dirname(cursor);
+    if (next === cursor) break;
+    cursor = next;
   }
   return resolved;
+}
+
+/**
+ * Write PDF bytes safely without following symlinks (mitigates TOCTOU symlink swaps).
+ */
+export function writeBufferSafelyNoFollow(targetPath: string, buffer: Buffer): void {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const flags =
+    fs.constants.O_WRONLY |
+    fs.constants.O_CREAT |
+    fs.constants.O_TRUNC |
+    (typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0);
+  const fd = fs.openSync(targetPath, flags, 0o600);
+  try {
+    fs.writeFileSync(fd, buffer);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 interface TableColumn {
@@ -636,8 +698,15 @@ class DossierBuilder {
 
   drawCodeBlock(title: string, code: string, metaLine?: string): void {
     const safeTitle = safeText(title, this.hasCjkFont, 120);
-    const lines = safeText(code, this.hasCjkFont, 6000).split('\n').slice(0, 80);
-    const bodyText = lines.join('\n');
+    const MAX_CODE_CHARS = 16000;
+    const MAX_CODE_LINES = 200;
+    const rawNormalized = String(code ?? '').replace(/\r\n/g, '\n');
+    const allLines = rawNormalized.split('\n');
+    const charTruncated = rawNormalized.length > MAX_CODE_CHARS;
+    const boundedText = safeText(code, this.hasCjkFont, MAX_CODE_CHARS);
+    const boundedLines = boundedText.split('\n');
+    const lineTruncated = boundedLines.length > MAX_CODE_LINES;
+    const lines = lineTruncated ? boundedLines.slice(0, MAX_CODE_LINES) : boundedLines;
     const estimatedHeight = Math.min(280, Math.max(38, lines.length * 9.5 + 32));
     this.ensureSpace(Math.min(110, estimatedHeight));
 
@@ -690,7 +759,13 @@ class DossierBuilder {
       this.doc.restore();
       this.doc.y = by + boxH;
     }
-    this.doc.y += 8;
+    if (lineTruncated || charTruncated) {
+      this.drawMutedNote(
+        `Source truncated for PDF layout (showing ${lines.length} of ${allLines.length} lines, ${Math.min(rawNormalized.length, MAX_CODE_CHARS)} of ${rawNormalized.length} chars). Export full source via haiwell_project_export.`
+      );
+    } else {
+      this.doc.y += 8;
+    }
   }
 
   /**
@@ -885,7 +960,19 @@ class DossierBuilder {
     }
 
     this.doc.restore();
-    this.doc.y = topY + diagramH + 12;
+    this.doc.y = topY + diagramH + 6;
+    const omittedNotes: string[] = [];
+    if (devices.length > 6) {
+      omittedNotes.push(`+${devices.length - 6} additional PLC driver(s) listed in table below`);
+    }
+    if (this.project.dataReportingServers.length > 2) {
+      omittedNotes.push(`+${this.project.dataReportingServers.length - 2} additional reporting server(s) in IIoT chapter`);
+    }
+    if (omittedNotes.length > 0) {
+      this.drawMutedNote(`Topology schematic capped for clarity: ${omittedNotes.join('; ')}.`);
+    } else {
+      this.doc.y += 6;
+    }
   }
 
   /**
@@ -1810,7 +1897,11 @@ export async function compileProjectPdfDossier(
       );
     }
 
-    builder.drawSubHeading(`Recent Engineering Audit Trail (${project.auditLog.length} entries)`);
+    builder.drawSubHeading(
+      project.auditLog.length > 40
+        ? `Recent Engineering Audit Trail (latest 40 of ${project.auditLog.length} entries)`
+        : `Recent Engineering Audit Trail (${project.auditLog.length} entries)`
+    );
     builder.drawTable(
       [
         { header: 'Timestamp', width: 102, mono: true },
